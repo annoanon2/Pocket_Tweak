@@ -1,0 +1,69 @@
+<resources>
+    <!-- OLED black, white type, one red accent: the default Nothing theme. ControlStyle.java and
+         ThemePalette.java recolour views at run time; the Light styles serve light themes. -->
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="LaunchTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+    <style name="DeckDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:colorControlActivated">#FFFFFF</item>
+        <item name="android:colorControlNormal">#9A9A9A</item>
+        <item name="android:colorControlHighlight">#33FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#9A9A9A</item>
+        <item name="android:windowBackground">@drawable/dialog_background</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="SettingsTheme" parent="AppTheme">
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:colorControlActivated">#FFFFFF</item>
+        <item name="android:colorControlNormal">#9A9A9A</item>
+        <item name="android:colorControlHighlight">#33FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#9A9A9A</item>
+        <item name="android:textColorHint">#9A9A9A</item>
+        <item name="android:editTextColor">#FFFFFF</item>
+        <item name="android:windowBackground">#000000</item>
+    </style>
+    <style name="DeckDialogThemeLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#111111</item>
+        <item name="android:colorControlActivated">#111111</item>
+        <item name="android:colorControlNormal">#6A6A6A</item>
+        <item name="android:colorControlHighlight">#22000000</item>
+        <item name="android:textColorPrimary">#111111</item>
+        <item name="android:textColorSecondary">#6A6A6A</item>
+        <item name="android:windowBackground">@drawable/dialog_background</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="SettingsThemeLight" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#111111</item>
+        <item name="android:colorControlActivated">#111111</item>
+        <item name="android:colorControlNormal">#6A6A6A</item>
+        <item name="android:colorControlHighlight">#22000000</item>
+        <item name="android:textColorPrimary">#111111</item>
+        <item name="android:textColorSecondary">#6A6A6A</item>
+        <item name="android:textColorHint">#6A6A6A</item>
+        <item name="android:editTextColor">#111111</item>
+        <item name="android:windowBackground">#F2F2F2</item>
+    </style>
+    <style name="MirrorTheme" parent="LaunchTheme">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+</resources>

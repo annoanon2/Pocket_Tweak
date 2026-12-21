@@ -1,35 +1,47 @@
-# Gradle files
+# Build output and local tools
 .gradle/
-build/
 .kotlin/
-
-# Local configuration file (sdk path, etc)
+**/build/
+.idea/
+*.iml
 local.properties
+.DS_Store
+**/__pycache__/
+*.py[cod]
+.venv/
 
-# Log/OS Files
+# Generated APKs, source bundles, device captures and test history
+/artifacts/
+*.apk
+*.apks
+*.aab
+*.hprof
 *.log
 
-# Android Studio generated files and folders
-captures/
-.externalNativeBuild/
-.cxx/
-*.aab
-*.apk
-output-metadata.json
-
-# IntelliJ
-*.iml
-.idea/
-misc.xml
-deploymentTargetDropDown.xml
-render.experimental.xml
-
-# Keystore files
-*.jks
+# Local credentials, signing material and device pairing state
+.env
+.env.*
+!.env.example
 *.keystore
+*.jks
+*.pk8
+*.pem
+key.properties
+signing.properties
+adbkey
+adbkey.pub
+adb-host.*
+bridge-token
 
-# Google Services (e.g. APIs or Firebase)
-google-services.json
-
-# Android Profiling
-*.hprof
+# Never commit signing material or bundled builds
+*.keystore
+*.jks
+*.pw
+.pw
+signing/
+app/src/main/assets/pocketjdsp.apk
+*.apk
+*.aab
+PocketJDSP/**/build/
+PocketJDSP/.cxx/
+PocketJDSP/**/.cxx/

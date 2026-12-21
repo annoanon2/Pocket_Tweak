@@ -1,0 +1,67 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Protected setting access is granted only after the user's authenticated ADB pairing. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Music LED effect: measures the playback level (Visualizer peak/RMS); never records. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Needed for the launcher catalog and labels for arbitrary active audio/task packages. -->
+    <!-- Only requested if the user turns on "Use my location" for the Weather widget. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Configuration backup includes PocketJDSP's profiles (same signing key). -->
+    <uses-permission android:name="dev.nova.pocketjdsp.permission.BACKUP" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+    <application android:label="Pocket_Tweak" android:icon="@drawable/ic_nova" android:theme="@style/AppTheme"
+        android:allowBackup="false" android:supportsRtl="true">
+        <receiver android:name=".GamepadShortcutReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
+        <receiver android:name=".BridgeBootReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name=".LocationAccessActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />
+        <service android:name=".MediaListenerService" android:exported="true" android:label="Pocket_Tweak media"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <activity android:name=".PickMusicActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />
+        <activity android:name=".PickImageActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".ConfigImportActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".OpenDashboardActivity" android:exported="false" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".PairingKeypadActivity" android:exported="false" android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="unspecified"
+            android:theme="@style/LaunchTheme" android:excludeFromRecents="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+        <activity android:name=".DisplayHomeActivity" android:exported="true" android:screenOrientation="landscape"
+            android:taskAffinity="dev.nova.deck.upper" android:excludeFromRecents="true" />
+        <activity android:name=".MirrorActivity" android:exported="true" android:theme="@style/MirrorTheme"
+            android:taskAffinity="dev.nova.deck.mirror" android:excludeFromRecents="true" />
+        <service android:name=".OverlayService" android:exported="false" android:stopWithTask="false" />
+        <service android:name=".BridgeActivationService" android:exported="false" android:stopWithTask="true" />
+        <service android:name=".DeckTileService" android:exported="true" android:label="Pocket_Tweak" android:icon="@drawable/ic_nova" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
+        <service android:name=".DeckAccessibilityService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/control_accessibility" />
+        </service>
+            <receiver android:name=".JamesDspInstaller$InstallStatusReceiver" android:exported="false" />
+            <receiver android:name=".PairingKeypad$Receiver" android:exported="false" />
+    </application>
+</manifest>

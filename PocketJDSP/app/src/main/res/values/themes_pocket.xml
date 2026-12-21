@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      PocketJDSP: the Glyph light look shared with Pocket_Tweak. OLED black, white ink, grey
+      outlines, Tomorrow for words and JetBrains Mono for values, glowing capsule sliders and a
+      small lit strip on every effect that is on. Red is only an accent. Applied to every screen
+      regardless of the old theme picker.
+    -->
+    <style name="Theme.PocketJDSP.Nothing" parent="">
+        <item name="colorPrimary">#FFFFFFFF</item>
+        <item name="colorOnPrimary">#FF000000</item>
+        <item name="colorPrimaryInverse">#FF000000</item>
+        <item name="colorPrimaryContainer">#FF1F1F1F</item>
+        <item name="colorOnPrimaryContainer">#FFFFFFFF</item>
+        <item name="colorSecondary">#FFD9D9D9</item>
+        <item name="colorOnSecondary">#FF000000</item>
+        <item name="colorSecondaryContainer">#FF262626</item>
+        <item name="colorOnSecondaryContainer">#FFFFFFFF</item>
+        <item name="colorTertiary">#FFD71921</item>
+        <item name="colorOnTertiary">#FFFFFFFF</item>
+        <item name="colorTertiaryContainer">#FF3A0B0D</item>
+        <item name="colorOnTertiaryContainer">#FFFFFFFF</item>
+        <item name="colorError">#FFD71921</item>
+        <item name="colorOnError">#FFFFFFFF</item>
+        <item name="android:colorBackground">#FF000000</item>
+        <item name="colorOnBackground">#FFFFFFFF</item>
+        <item name="colorSurface">#FF000000</item>
+        <item name="colorOnSurface">#FFFFFFFF</item>
+        <item name="colorSurfaceVariant">#FF141414</item>
+        <item name="colorOnSurfaceVariant">#FFB3B3B3</item>
+        <item name="colorSurfaceInverse">#FFFFFFFF</item>
+        <item name="colorOnSurfaceInverse">#FF000000</item>
+        <item name="colorOutline">#FF3D3D3D</item>
+        <item name="colorOutlineVariant">#FF262626</item>
+        <item name="colorSurfaceContainerLowest">#FF000000</item>
+        <item name="colorSurfaceContainerLow">#FF0D0D0D</item>
+        <item name="colorSurfaceContainer">#FF121212</item>
+        <item name="colorSurfaceContainerHigh">#FF1A1A1A</item>
+        <item name="colorSurfaceContainerHighest">#FF222222</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#FFB3B3B3</item>
+        <item name="android:statusBarColor">#FF000000</item>
+        <item name="android:navigationBarColor">#FF000000</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+        <item name="colorControlHighlight">#33FFFFFF</item>
+        <item name="elevationOverlayEnabled">false</item>
+
+        <!-- Type: Tomorrow everywhere, values in JetBrains Mono -->
+        <item name="android:fontFamily">@font/tomorrow</item>
+        <item name="fontFamily">@font/tomorrow</item>
+        <item name="textAppearanceDisplayLarge">@style/TextAppearance.PocketJDSP.Display</item>
+        <item name="textAppearanceDisplayMedium">@style/TextAppearance.PocketJDSP.Display</item>
+        <item name="textAppearanceDisplaySmall">@style/TextAppearance.PocketJDSP.Headline</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.PocketJDSP.Display</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.PocketJDSP.Headline</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.PocketJDSP.Headline</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.PocketJDSP.Title</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.PocketJDSP.TitleMedium</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.PocketJDSP.TitleSmall</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.PocketJDSP.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.PocketJDSP.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.PocketJDSP.BodySmall</item>
+        <item name="textAppearanceBody1">@style/TextAppearance.PocketJDSP.BodyMedium</item>
+        <item name="textAppearanceBody2">@style/TextAppearance.PocketJDSP.BodySmall</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.PocketJDSP.LabelLarge</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.PocketJDSP.LabelMedium</item>
+        <item name="textAppearanceLabelSmall">@style/TextAppearance.PocketJDSP.LabelSmall</item>
+        <item name="textAppearanceButton">@style/TextAppearance.PocketJDSP.LabelLarge</item>
+        <item name="android:textAppearanceListItem">@style/TextAppearance.PocketJDSP.ListItem</item>
+        <item name="android:textAppearanceListItemSmall">@style/TextAppearance.PocketJDSP.ListItem</item>
+        <item name="textAppearanceListItem">@style/TextAppearance.PocketJDSP.ListItem</item>
+        <item name="android:textAppearanceLarge">@style/TextAppearance.PocketJDSP.Title</item>
+        <item name="android:textAppearanceMedium">@style/TextAppearance.PocketJDSP.BodyLarge</item>
+        <item name="android:textAppearanceSmall">@style/TextAppearance.PocketJDSP.BodySmall</item>
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay.PocketJDSP</item>
+
+        <!-- Shapes: soft cards, pill buttons -->
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.PocketJDSP.Pill</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.PocketJDSP.Card</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.PocketJDSP.Card</item>
+        <item name="shapeAppearanceCornerSmall">@style/ShapeAppearance.PocketJDSP.Pill</item>
+        <item name="shapeAppearanceCornerMedium">@style/ShapeAppearance.PocketJDSP.Card</item>
+        <item name="shapeAppearanceCornerLarge">@style/ShapeAppearance.PocketJDSP.Card</item>
+        <item name="materialCardViewStyle">@style/Widget.PocketJDSP.Card</item>
+        <item name="sliderStyle">@style/Widget.PocketJDSP.Slider</item>
+        <item name="materialSwitchStyle">@style/Widget.PocketJDSP.Switch</item>
+        <item name="toolbarStyle">@style/Widget.PocketJDSP.Toolbar</item>
+        <item name="cardCornerRadius">18dp</item>
+    </style>
+
+    <style name="TextAppearance.PocketJDSP.Display" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.Headline" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.Title" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:fontFamily">@font/tomorrow_regular</item>
+        <item name="fontFamily">@font/tomorrow_regular</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/tomorrow_regular</item>
+        <item name="fontFamily">@font/tomorrow_regular</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.BodySmall" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">@font/tomorrow_regular</item>
+        <item name="fontFamily">@font/tomorrow_regular</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+        <item name="android:letterSpacing">0.02</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.LabelSmall" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.ListItem" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.Value" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/jetbrainsmono</item>
+        <item name="fontFamily">@font/jetbrainsmono</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+    </style>
+    <style name="TextAppearance.PocketJDSP.Category" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:fontFamily">@font/tomorrow_medium</item>
+        <item name="fontFamily">@font/tomorrow_medium</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textColor">#FF9E9E9E</item>
+    </style>
+
+    <style name="PreferenceThemeOverlay.PocketJDSP" parent="PreferenceThemeOverlay">
+        <item name="preferenceCategoryTitleTextAppearance">@style/TextAppearance.PocketJDSP.Category</item>
+        <item name="preferenceCategoryTitleTextColor">#FF9E9E9E</item>
+    </style>
+
+    <style name="ShapeAppearance.PocketJDSP.Pill" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+    <style name="ShapeAppearance.PocketJDSP.Card" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">18dp</item>
+    </style>
+
+    <style name="Widget.PocketJDSP.Card" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">#FF111111</item>
+        <item name="strokeColor">#FF262626</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cardCornerRadius">18dp</item>
+        <item name="cardElevation">0dp</item>
+    </style>
+
+    <style name="Widget.PocketJDSP.Slider" parent="Widget.Material3.Slider">
+        <item name="trackColorActive">#FFFFFFFF</item>
+        <item name="trackColorInactive">#FF2E2E2E</item>
+        <item name="thumbColor">#FFFFFFFF</item>
+        <item name="haloColor">#33FFFFFF</item>
+        <item name="tickColorActive">#FF000000</item>
+        <item name="tickColorInactive">#FF666666</item>
+        <item name="trackHeight">6dp</item>
+        <item name="thumbRadius">6dp</item>
+        <item name="thumbElevation">0dp</item>
+        <item name="labelStyle">@style/Widget.PocketJDSP.SliderLabel</item>
+    </style>
+
+    <style name="Widget.PocketJDSP.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="thumbTint">@color/pocket_switch_thumb</item>
+        <item name="trackTint">@color/pocket_switch_track</item>
+        <item name="trackDecorationTint">@color/pocket_switch_outline</item>
+    </style>
+
+    <style name="Widget.PocketJDSP.Toolbar" parent="Widget.Material3.Toolbar">
+        <item name="titleTextAppearance">@style/TextAppearance.PocketJDSP.Title</item>
+        <item name="subtitleTextAppearance">@style/TextAppearance.PocketJDSP.BodySmall</item>
+        <item name="android:background">#FF000000</item>
+    </style>
+    <style name="Widget.PocketJDSP.SliderLabel" parent="Widget.Material3.Tooltip">
+        <item name="backgroundTint">#FF1A1A1A</item>
+        <item name="android:textAppearance">@style/TextAppearance.PocketJDSP.Value</item>
+    </style>
+</resources>

@@ -1,0 +1,34 @@
+# Android Studio / IntelliJ
+*.iml
+.idea/
+
+# Gradle
+.gradle/
+**/.gradle/
+**/build/
+
+# Android local configuration
+local.properties
+captures/
+.externalNativeBuild/
+**/.externalNativeBuild/
+.cxx/
+**/.cxx/
+
+# Kotlin local state
+.kotlin/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Local signing material
+*.jks
+*.keystore
+keystore.properties
+
+# Native DSP source-local IDE files
+app/src/main/cpp/libjamesdsp/Main/DSPManager/.idea/
+app/src/main/cpp/libjamesdsp/Main/DSPManager/DSPManager.iml

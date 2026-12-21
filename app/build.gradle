@@ -1,0 +1,59 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dev.nova.deck'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'dev.nova.deck'
+        minSdk 33
+        targetSdk 33
+        versionCode 111
+        versionName '1.0.0'
+        testInstrumentationRunner 'dev.nova.deck.DeviceChecks'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        // Release builds sign with your own key, read from the environment (never from the repo):
+        // DUODASH_KEYSTORE, DUODASH_KEYSTORE_PASSWORD, DUODASH_KEY_ALIAS, DUODASH_KEY_PASSWORD.
+        release {
+            def releaseKeystore = System.getenv('DUODASH_KEYSTORE')
+            if (releaseKeystore) {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('DUODASH_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('DUODASH_KEY_ALIAS')
+                keyPassword System.getenv('DUODASH_KEY_PASSWORD')
+            }
+        }
+        debug {
+            def forkKeystore = System.getenv('DUODASH_KEYSTORE')
+            if (forkKeystore) {
+                storeFile file(forkKeystore)
+                storePassword System.getenv('DUODASH_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('DUODASH_KEY_ALIAS')
+                keyPassword System.getenv('DUODASH_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '' }
+        // Not shrunk: the helper and several system calls are reached by reflection.
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('DUODASH_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    // Two builds from one source: 'standard' is what you share; 'developer' adds the Developer
+    // settings page (src/developer). Nothing in src/developer is compiled into standard builds.
+    flavorDimensions 'channel'
+    productFlavors {
+        standard { dimension 'channel' }
+        developer { dimension 'channel'; versionNameSuffix '-dev' }
+    }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+dependencies {
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
+    implementation 'com.github.MuntashirAkon:libadb-android:3.1.1'
+    implementation 'org.bouncycastle:bcpkix-jdk15to18:1.81'
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+    testImplementation 'junit:junit:4.13.2'
+}
