@@ -39,7 +39,8 @@ Retroid-specific profiles are included for:
 
 Other Retroid devices may work, but are currently not specifically tuned.
 
-<img width="1920" height="1080" alt="image0" src="https://github.com/user-attachments/assets/baf49fcd-ee28-4840-933c-59adfbc19790" />
+<img width="1920" height="1080" alt="image0" src="<img width="1920" height="1080" alt="pjdsp" src="https://github.com/user-attachments/assets/f8390254-77dd-4adf-9167-55c412495ca0" />
+" />
 
 
 ## Retroid integration
