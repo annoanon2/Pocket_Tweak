@@ -5,6 +5,18 @@ All notable changes to RetroidJamesDSP will be documented in this file.
 The project version is independent from the upstream RootlessJamesDSP version. The
 upstream base used for each RetroidJamesDSP release is recorded explicitly.
 
+## PocketJDSP 1.0.0 (fork by annoanon2, 2026)
+
+PocketJDSP is a modified version of RetroidJamesDSP 1.0.0-rj1.6.14. Changes made for Pocket_Tweak:
+
+- Renamed to PocketJDSP with its own package (`dev.nova.pocketjdsp`), so it installs next to RetroidJamesDSP.
+- Bundled with Pocket_Tweak, which can install it and keep the equalizer running (including after recents "Clear all").
+- Speaker profiles, including the "Pocket Tweak Profile", and your own profiles that can be exported and imported as files.
+- A redesigned interface to match Pocket_Tweak: black background, Tomorrow and JetBrains Mono fonts, and glowing light strips.
+- Fine volume: Pocket_Tweak can ask for a small extra cut on top of your preset's output gain, so volume steps can be finer than Android's own levels. Only apps signed with the same key can use it, and it never changes your presets.
+
+The full list of changes is in the Git history of [Pocket_Tweak](https://github.com/annoanon2/Pocket_Tweak).
+
 ## 1.0.0-rj1.6.14 - Initial public release
 
 **Upstream base:** RootlessJamesDSP 1.6.14
