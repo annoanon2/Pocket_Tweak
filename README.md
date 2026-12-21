@@ -70,8 +70,6 @@ This app was made with the help of AI. My goal with this project was not to crea
 
 If your device is not supported or you don't want to use something created with AI: fork it! I'd be very glad to see someone make something like this with proper human-made code, and I will link to any project I find doing so below.
 
-*No human-made alternatives yet.*
-
 ## Building
 
 ```sh
