@@ -1,17 +1,22 @@
 <h1 align="center">
-  <img alt="Icon" width="75" src="https://github.com/thepbone/RootlessJamesDSP/blob/master/img/icons/web/icon-192.png?raw=true">
-  <br>
-  RetroidJamesDSP
-  <br>
+  PocketJDSP
 </h1>
 
-<h4 align="center">System-wide JamesDSP audio processing optimized for Retroid Android handhelds</h4>
+<h4 align="center">The equalizer companion for <a href="https://github.com/annoanon2/Pocket_Tweak">Pocket_Tweak</a>: system-wide JamesDSP audio processing for Retroid handhelds</h4>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0--rj1.6.14-blue">
-  <img alt="Android" src="https://img.shields.io/badge/platform-Android-green">
-  <img alt="License" src="https://img.shields.io/github/license/Andiweli/RetroidJamesDSP">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-black?style=flat-square">
+  <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-black?style=flat-square">
 </p>
+
+> [!NOTE]
+> **This is a modified version.** PocketJDSP is a fork of [RetroidJamesDSP](https://github.com/Andiweli/RetroidJamesDSP) by Andiweli, which is based on [RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP) by Tim Schneeberger and [JamesDSP](https://github.com/james34602/JamesDSPManager) by James Fung, with Retroid integration from kokoko3k's *jdsp4rp5*.
+>
+> Modified by annoanon2 in 2026 for use with Pocket_Tweak. See [CHANGELOG.md](CHANGELOG.md) for what changed. Like the projects it comes from, PocketJDSP is free software under the [GNU General Public License v3.0](LICENSE). It installs as its own app (`dev.nova.pocketjdsp`), so it can sit next to the original.
+>
+> The text below is the original RetroidJamesDSP README, kept for reference.
+
+---
 
 ## About
 

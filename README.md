@@ -1,118 +1,98 @@
-<h1 align="center">
-  PocketJDSP
-</h1>
+![Pocket_Tweak](docs/images/social-preview.png)
 
-<h4 align="center">The equalizer companion for <a href="https://github.com/annoanon2/Pocket_Tweak">Pocket_Tweak</a>: system-wide JamesDSP audio processing for Retroid handhelds</h4>
+# Pocket_Tweak
 
-<p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-black?style=flat-square">
-  <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-black?style=flat-square">
-</p>
+**An all-in-one dashboard and system tweaks for Retroid handhelds, including the Dual Screen Add-on.**
 
-> [!NOTE]
-> **This is a modified version.** PocketJDSP is a fork of [RetroidJamesDSP](https://github.com/Andiweli/RetroidJamesDSP) by Andiweli, which is based on [RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP) by Tim Schneeberger and [JamesDSP](https://github.com/james34602/JamesDSPManager) by James Fung, with Retroid integration from kokoko3k's *jdsp4rp5*.
->
-> Modified by annoanon2 in 2026 for use with Pocket_Tweak. See [CHANGELOG.md](CHANGELOG.md) for what changed. Like the projects it comes from, PocketJDSP is free software under the [GNU General Public License v3.0](LICENSE). It installs as its own app (`dev.nova.pocketjdsp`), so it can sit next to the original.
->
-> The text below is the original RetroidJamesDSP README, kept for reference.
+**[⬇ Download the latest release](https://github.com/annoanon2/Pocket_Tweak/releases/latest)** · Android 13+ · GPL-3.0
 
----
+## Introduction
 
-## About
+Pocket_Tweak is an all-in-one software solution for Retroid devices. Its main feature is an interactive dashboard with independent brightness sliders and hotkeys, for single-screen and dual-screen setups (including the Retroid Dual Screen Add-on).
 
-**RetroidJamesDSP** is a Retroid-specific version of [RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP), providing system-wide [JamesDSP](https://github.com/james34602/JamesDSPManager) audio processing on supported Retroid handhelds.
+It also brings useful features to older devices, like charging separation for the Retroid Pocket 5 and Flip 2. Newer devices benefit too: things that were hard to set up before now take one switch. That includes an ambient LED mode that matches your joystick LEDs to whatever is on screen, without casting your screen to an app every time. It can also make the LEDs react to whatever you're listening to, music or games.
 
-It combines the JamesDSP processing engine with a Retroid-specific root audio configuration and speaker presets.
+![Dashboard layouts](docs/images/layouts-overview.png)
 
-Based on **RootlessJamesDSP 1.6.14**.
+## Features
 
-## Supported devices & presets
+- **Dashboard:** independent brightness for each screen, volume, quick toggles, now playing, clock and weather, in three layouts (Music first, Metrics, The Works)
+- **Charging separation** for older devices (RP5, Flip 2)
+- **Refresh rate toggle:** 60 Hz / 120 Hz on compatible devices
+- **Ambient joystick LEDs** that react to video and sound
+- **Per-app volume mixer**
+- **Equalizer companion app** (PocketJDSP, optional) that greatly improves audio on supported devices
+- **Media player** with working controls
+- **24 themes,** including one that changes with the music you're listening to
+- **Full customization:** animation, speed, font, slider style, widget size, highlight style, transparency and more
+- **Hotkeys** for most dashboard features
+- **Display colour tweaks:** system-wide saturation, contrast, brightness and white balance
+- **Dashboard music** (your own .mp3s) and customizable navigation sounds
+- **Controller tester** and **device information**
+- **Dual-screen animations** that adapt to your theme
 
-Retroid-specific profiles are included for:
+## How does it do this?
 
-- **Retroid Pocket 5**
-- **Retroid Pocket 6**
-- **Retroid Pocket Flip 2**
-  - Normal
-  - Quiet
-  - Sparkle
+Some of these features work through Android's **Wireless debugging** option. The setup walks you through it, and after that it's set and forget. Setup also explains what Wireless debugging is used for and why.
 
-Other Retroid devices may work, but are currently not specifically tuned.
+I collect no data from this app. The APK and the source code are the only things I have access to.
 
-<img width="1920" height="1080" alt="image0" src="https://github.com/user-attachments/assets/baf49fcd-ee28-4840-933c-59adfbc19790" />
+## Setup
 
+1. Install the APK from [Releases](https://github.com/annoanon2/Pocket_Tweak/releases/latest).
+2. If Android blocks the accessibility service, go to App info → ⋮ → **Allow restricted settings**.
+3. Open Pocket_Tweak and follow the setup wizard.
 
-## Retroid integration
+## Supported devices
 
-Compared with standard RootlessJamesDSP, this version adds:
+I **currently only own a 120 Hz Retroid Pocket 5 with the Dual Screen Add-on**, which is how this app has been tested. I've also confirmed 4:3 screen support with a private developer build. Other devices may work, but that isn't guaranteed. Feedback is warmly welcome!
 
-- Retroid-specific system audio integration
-- System-wide JamesDSP processing through the root audio path
-- Automatic DSP initialization after reboot
-- AudioPolicy restart recovery
-- Automatic legacy audio-session recovery
-- Media-session warm-up for reliable DSP activation
-- One-click Retroid speaker presets
-- Retroid-specific setup screen
+| Device | Status |
+|---|---|
+| Retroid Pocket 5 + Dual Screen Add-on | ✅ Fully supported |
+| Retroid Pocket Nova | 🧪 Should work, needs testing |
+| Retroid Pocket 6 | 🧪 Should work, needs testing |
+| Retroid Pocket Duo and Duo Lite | 🧪 Should work, needs testing |
 
-The original rootless / MediaProjection mode is not used for the Retroid integration.
+On the **Retroid Pocket 6**, I strongly recommend Retroid's built-in charging separation over this app's version. Devices from other makers, like AYN, might partly work, but development won't focus on them.
 
-## Installation
+## Privacy
 
-1. Download and install the latest APK from **[Releases](https://github.com/Andiweli/RetroidJamesDSP/releases)**.
-2. Open **RetroidJamesDSP**.
-3. Run the Retroid audio setup.
-4. Reboot the device.
-5. Open RetroidJamesDSP and select the desired Retroid preset.
+No accounts, ads, analytics, crash reporting or logs.
 
-A reboot is recommended after installing or updating the application.
+- **Wireless debugging** only starts a local helper on your handheld. The connection never leaves the device.
+- **Ambient LEDs** turn a tiny 32×18 snapshot of the screen into two colours, which is discarded at once. **Music-reactive LEDs** read the loudness of what's playing; the microphone is never used.
+- **Nothing is uploaded.** The only internet use is the optional weather widget ([Open-Meteo](https://open-meteo.com)).
 
-> **Important:** RetroidJamesDSP modifies the device's audio configuration and requires the supported Retroid root / temporary-root environment.
+## AI disclaimer
+
+This app was made with the help of AI. My goal with this project was not to create a replacement for a potential human-coded version that could do the same thing. It was rather to fix my biggest issues on devices such as the RP5, which lack a dedicated software ecosystem that lets you tweak all these settings in one place. This app has been through over 20 internal builds, and I've spent well over 10 hours testing it in total.
+
+If your device is not supported or you don't want to use something created with AI: fork it! I'd be very glad to see someone make something like this with proper human-made code, and I will link to any project I find doing so below.
+
+*No human-made alternatives yet.*
 
 ## Building
 
-Build the Retroid release variant with:
-
-```bash
-./gradlew clean :app:assembleRootFdroidRelease
+```sh
+cd PocketJDSP && ./gradlew :app:assembleRootFdroidRelease   # optional equalizer
+cp app/build/outputs/apk/rootFdroid/release/*universal-release.apk ../app/src/main/assets/pocketjdsp.apk
+cd .. && ./gradlew assembleStandardRelease
 ```
 
-The APK is created under:
-
-```text
-app/build/outputs/apk/root/fdroid/release/
-```
-
-See [BUILDING.md](BUILDING.md) for additional build information.
+JDK 17 and Android SDK 35 are needed. Release signing is read from the `DUODASH_KEYSTORE`, `DUODASH_KEYSTORE_PASSWORD`, `DUODASH_KEY_ALIAS` and `DUODASH_KEY_PASSWORD` environment variables.
 
 ## Credits
 
-RetroidJamesDSP builds upon several open-source projects:
+Thank you to these projects for their public source code:
 
-- **[RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP)** — Tim Schneeberger
-- **[JamesDSP / libjamesdsp](https://github.com/james34602/JamesDSPManager)** — James Fung
-- **[jdsp4rp5.app](https://github.com/kokoko3k/jdsp4rp5.app)** — kokoko3k
+- [DuoDash](https://github.com/gevky/DuoDash) by gevky, which Pocket_Tweak grew out of
+- RetroidJamesDSP (Andiweli), [RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP) (Tim Schneeberger) and JamesDSP (James Fung), which PocketJDSP is built on
+- Jesty RP Charging Separation (JestyLabs) and OdinTools (langerhans)
+- [libadb-android](https://github.com/MuntashirAkon/libadb-android), [AndroidHiddenApiBypass](https://github.com/LSPosed/AndroidHiddenApiBypass), Bouncy Castle and Conscrypt
 
-Parts of the Retroid integration are based on work from `jdsp4rp5.app`. Its author has explicitly granted permission for those contributions to be used under GPL-3.0 in this project.
-
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details.
-
-## ❤️ Support
-
-If you enjoy this project and would like to support my work, you can make a small contribution via PayPal.
-
-Your support helps me spend more time maintaining existing projects, fixing bugs, improving compatibility, and working on new features.
-
-[![Support via PayPal](https://img.shields.io/badge/Support%20via-PayPal-0070BA?logo=paypal\&logoColor=white)](https://paypal.me/andiweli)
-
-Thank you for your support!
+Full licence texts are in [`app/src/main/assets`](app/src/main/assets).
 
 ## License
 
-RetroidJamesDSP is distributed under the **GNU General Public License v3.0**.
-
-See [LICENSE](LICENSE) for details.
-
----
-
-**RetroidJamesDSP is an unofficial community project and is not affiliated with or endorsed by Retroid, James Fung, or the RootlessJamesDSP project.**
+© 2026 annoanon2, under the [GPL-3.0](LICENSE). Not affiliated with Retroid.
