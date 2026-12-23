@@ -129,6 +129,7 @@ final class PairingOverlay {
             params.setTitle("Pocket_Tweak pairing keypad");
             Fonts.apply(panel);
             windows.addView(panel, params);
+            MirrorExclusion.apply(panel);
             BottomHint.cancel();
             Haptics.click(panel);
         } catch (RuntimeException failed) {

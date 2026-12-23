@@ -30,7 +30,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle saved){super.onCreate(saved);InstallDefaults.initialize(this);ThemeStore.applySaved(this);forced=getIntent().getBooleanExtra("setup",false);if(saved!=null){step=Math.max(0,Math.min(SetupWizardView.STEPS-1,saved.getInt(STATE_STEP,0)));stepInitialized=true;}wizard=new SetupWizardView(this,new WizardActions());setContentView(wizard);}
     @Override protected void onSaveInstanceState(Bundle out){out.putInt(STATE_STEP,step);super.onSaveInstanceState(out);}
-    @Override protected void onResume(){super.onResume();resumed=true;PairingOverlay.stop();if(SetupReadiness.hasCompletedSetup(this)&&OnDeviceBridge.isPaired(this))BridgeActivationService.clearPairingNotification(this);BottomHint.cancel();refreshStatus();main.removeCallbacks(poll);main.postDelayed(poll,2500);}
+    @Override protected void onResume(){super.onResume();resumed=true;PairingOverlay.stop();if(SetupReadiness.hasCompletedSetup(this)&&OnDeviceBridge.isPaired(this))BridgeActivationService.clearPairingNotification(this);if(OverlayService.current!=null)OverlayService.current.recoverHiddenDashboard();BottomHint.cancel();refreshStatus();main.removeCallbacks(poll);main.postDelayed(poll,2500);}
     @Override protected void onPause(){resumed=false;main.removeCallbacks(poll);if(wizard!=null)wizard.stopCapture();stopShortcutCapture();SetupShortcutCapture.stopFor(this);super.onPause();}
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==REQUEST_RESTRICTED_HINT){postRestrictedHint();openAppInfo();return;}if(requestCode==REQUEST_NOTIFICATIONS){feedback=grantResults.length>0&&grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED?"Notifications are enabled for pairing fallback.":"Allow notifications before pairing.";refreshStatus();}}
 
@@ -72,12 +72,23 @@ public final class MainActivity extends Activity {
         return new int[]{SetupWizardView.WELCOME,SetupWizardView.PERMISSIONS,SetupWizardView.PAIRING,SetupWizardView.RESTRICTED,SetupWizardView.SHORTCUT,SetupWizardView.EQUALIZER,SetupWizardView.LOOK,SetupWizardView.PROFILE};
     }
     private int position(int logical){int[] order=stepOrder();for(int i=0;i<order.length;i++)if(order[i]==logical)return i;return 0;}
+    /**
+     * A mirrored screen (the Dual Screen Add-on without desktop mode) only copies this one, so it
+     * can't hold Settings while the keypad sits here: treat the device as one screen then.
+     */
+    private boolean canHostApps(Display display){
+        if(Build.VERSION.SDK_INT<29)return true;
+        try{
+            Intent settings=new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
+            android.app.ActivityManager am=getSystemService(android.app.ActivityManager.class);return am==null?DesktopMode.enabled(this):am.isActivityStartAllowedOnDisplay(this,display.getDisplayId(),settings);
+        }catch(RuntimeException unknown){return DesktopMode.enabled(this);}
+    }
     private Display secondScreen(){
         try{
             DisplayManager manager=getSystemService(DisplayManager.class);
             // Any real, switched-on screen besides the main one (not only "presentation" displays).
             if(manager!=null)for(Display display:manager.getDisplays())
-                if(display.getDisplayId()!=Display.DEFAULT_DISPLAY&&display.getState()==Display.STATE_ON&&(display.getFlags()&Display.FLAG_PRIVATE)==0)return display;
+                if(display.getDisplayId()!=Display.DEFAULT_DISPLAY&&display.getState()==Display.STATE_ON&&(display.getFlags()&Display.FLAG_PRIVATE)==0&&canHostApps(display))return display;
         }catch(Exception ignored){}
         return null;
     }

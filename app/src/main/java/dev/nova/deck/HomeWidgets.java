@@ -349,6 +349,21 @@ final class HomeWidgets {
         changed();
     }
 
+    /** What the playing app wants opened (its player screen), or null when nothing is playing. */
+    static android.app.PendingIntent sessionActivity() {
+        MediaController controller = media.controller;
+        try {
+            return controller == null ? null : controller.getSessionActivity();
+        } catch (RuntimeException gone) {
+            return null;
+        }
+    }
+
+    /** The package of the app the player is following ("" when none). */
+    static String playingApp() {
+        return media.controller == null ? "" : nonNull(media.controller.getPackageName());
+    }
+
     static void playPause() {
         MediaController controller = media.controller;
         if (controller == null)

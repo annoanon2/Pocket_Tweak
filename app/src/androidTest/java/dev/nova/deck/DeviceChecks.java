@@ -645,7 +645,7 @@ public final class DeviceChecks extends Instrumentation {
         require(settingsBefore.contains("com.android.settings"),"Keep Android Wireless debugging pairing dialog foreground during this check");
         String code=null;for(int i=0;i<30&&code==null;i++){Thread.sleep(200);code=findPairCode(automation.getRootInActiveWindow());}
         require(code!=null,"Temporary pairing code is not visible in Android's foreground pairing dialog");
-        String oldPid=shellOutput(automation,"pidof nova_deck").trim();
+        String oldPid=shellOutput(automation,"pidof pockettweak_helper").trim();
         require(BridgeActivationService.preparePairing(getTargetContext()),"DuoDash pairing notification permission is unavailable");
         Notification ready=activePairingNotification();require(ready!=null&&ready.actions!=null,"DuoDash pairing notification is missing");
         Notification.Action reply=null;for(Notification.Action action:ready.actions)if(action.getRemoteInputs()!=null&&action.getRemoteInputs().length>0)reply=action;
@@ -653,7 +653,7 @@ public final class DeviceChecks extends Instrumentation {
         Bundle results=new Bundle();results.putCharSequence(input.getResultKey(),code);Intent replyIntent=new Intent();RemoteInput.addResultsToIntent(new RemoteInput[]{input},replyIntent,results);code=null;
         try{reply.actionIntent.send(getTargetContext(),0,replyIntent);}catch(PendingIntent.CanceledException error){throw new AssertionError("Inline pairing action was canceled",error);}
         long deadline=SystemClock.elapsedRealtime()+30000;boolean connected=false;String pid="";
-        while(SystemClock.elapsedRealtime()<deadline){if(OnDeviceBridge.isPaired(getTargetContext()))try{new BridgeClient(getTargetContext()).request("status",null);connected=true;pid=shellOutput(automation,"pidof nova_deck").trim();if(!pid.isEmpty())break;}catch(Exception ignored){}Thread.sleep(250);}
+        while(SystemClock.elapsedRealtime()<deadline){if(OnDeviceBridge.isPaired(getTargetContext()))try{new BridgeClient(getTargetContext()).request("status",null);connected=true;pid=shellOutput(automation,"pidof pockettweak_helper").trim();if(!pid.isEmpty())break;}catch(Exception ignored){}Thread.sleep(250);}
         require(connected,"RemoteInput did not pair DuoDash and start the system helper");require(!pid.isEmpty(),"Pairing completed without a running DuoDash bridge process");
         if(!oldPid.isEmpty())require(!oldPid.equals(pid),"Pairing kept the previous helper PID instead of restarting it");
         String settingsAfter=shellOutput(automation,"dumpsys activity activities | grep -E 'topResumedActivity|mFocusedApp' | head -4");
@@ -1259,7 +1259,7 @@ public final class DeviceChecks extends Instrumentation {
             require(bridge.isHealthy(),"Restored helper is unavailable");
             proof.put("usb_auto_enabled",true);
             Thread.sleep(12000);
-            String pid=shellOutput(automation,"pidof nova_deck").trim();
+            String pid=shellOutput(automation,"pidof pockettweak_helper").trim();
             require(pid.matches("[0-9]+"),"Expected one authenticated helper process");
             shell(automation,"kill "+pid);
             Thread.sleep(400);
@@ -1414,7 +1414,7 @@ public final class DeviceChecks extends Instrumentation {
                     require(new BridgeClient(getTargetContext()).request("status",null).getInt("main")==probe,"Bridge status did not reflect the brightness update");
                 }finally{new BridgeClient(getTargetContext()).request("main",new JSONObject().put("percent",originalMain));}
                 require(new BridgeClient(getTargetContext()).request("status",null).getInt("main")==originalMain,"Original main brightness was not restored");
-                String pid=shellOutput(automation,"pidof nova_deck").trim();
+                String pid=shellOutput(automation,"pidof pockettweak_helper").trim();
                 require(!pid.isEmpty(),"App-owned bridge socket responded without its helper process");
                 result.putString("checks","Saved ADB identity authenticated to Android's local TLS port; private bridge returned display status; main brightness changed and was restored");
                 result.putString("helper_pid",pid);pass=true;finish(Activity.RESULT_OK,result);return;
@@ -1423,7 +1423,7 @@ public final class DeviceChecks extends Instrumentation {
                 JSONObject status=new BridgeClient(getTargetContext()).request("status",null);
                 int build=status.optInt("bridgeBuild",-1);String strategy=status.optString("swapStrategy","");
                 require(BridgeClient.isCurrentHelper(build,strategy),"Connected helper is stale: build="+build+" strategy="+strategy);
-                String pid=shellOutput(automation,"pidof nova_deck").trim();require(!pid.isEmpty(),"Helper status replied without the DuoDash process");
+                String pid=shellOutput(automation,"pidof pockettweak_helper").trim();require(!pid.isEmpty(),"Helper status replied without the DuoDash process");
                 result.putInt("bridge_build",build);result.putString("swap_strategy",strategy);result.putString("helper_pid",pid);
                 try(FileOutputStream proof=getTargetContext().openFileOutput("bridge-build-check.json",Context.MODE_PRIVATE)){
                     proof.write(new JSONObject().put("bridge_build",build).put("swap_strategy",strategy).put("helper_pid",pid).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -1436,7 +1436,7 @@ public final class DeviceChecks extends Instrumentation {
                 long deadline=SystemClock.elapsedRealtime()+90_000L;boolean connected=false;
                 while(SystemClock.elapsedRealtime()<deadline){try{JSONObject status=new BridgeClient(getTargetContext()).request("status",null);connected=status.has("displays");if(connected)break;}catch(Exception ignored){}Thread.sleep(250);}
                 require(connected,"Boot receiver did not reconnect the saved identity to the helper");
-                String pid=shellOutput(automation,"pidof nova_deck").trim();require(!pid.isEmpty(),"Boot recovery did not start a fresh helper process");
+                String pid=shellOutput(automation,"pidof pockettweak_helper").trim();require(!pid.isEmpty(),"Boot recovery did not start a fresh helper process");
                 result.putString("helper_pid",pid);result.putString("checks","Simulated BOOT_COMPLETED reused the existing paired key and reconnected system controls without reprompting for pairing");pass=true;finish(Activity.RESULT_OK,result);return;
             }
             if("securewrite".equals(launchArguments==null?null:launchArguments.getString("mode"))){

@@ -10,6 +10,7 @@ public final class BridgeBootstrapCommandTest {
         assertTrue(command.contains("dev.nova.deck.bridge.BridgeMain 10123 '"+"a".repeat(64)+"'"));
         assertTrue(command.contains("/data/local/tmp/nova-deck-bridge.log"));
         assertFalse(command.contains("sh -c"));
+        assertTrue(command.contains("$S nohup app_process"));
     }
     @Test public void rejectsInputsThatCouldChangeTheTargetOrCommand(){
         assertThrows(IllegalArgumentException.class,()->BridgeBootstrapCommand.build("/sdcard/other.apk",10123,"a".repeat(64)));

@@ -12,6 +12,19 @@ final class AboutPages {
 
     private AboutPages() {}
 
+    static final String OBTAINIUM_HOME = "https://github.com/ImranR98/Obtainium";
+
+    /**
+     * Obtainium's "add app" link with the settings filled in: Pocket_Tweak's releases also carry the
+     * PocketJDSP APK, so the filter makes Obtainium pick the Pocket_Tweak one.
+     */
+    static String obtainiumLink() {
+        String settings = "{\"apkFilterRegEx\":\"Pocket_Tweak\",\"invertAPKFilter\":false}";
+        String app = "{\"id\":\"dev.nova.deck\",\"url\":\"" + GITHUB_URL + "\",\"author\":\"annoanon2\",\"name\":\"Pocket_Tweak\","
+                + "\"additionalSettings\":" + org.json.JSONObject.quote(settings) + "}";
+        return "obtainium://app/" + android.net.Uri.encode(app);
+    }
+
     private static final String[][] CREDITS = {
         {"DuoDash", "by gevky — the dual-screen dashboard Pocket_Tweak grew out of."},
         {"RetroidJamesDSP", "by Andiweli, with Retroid integration from kokoko3k's jdsp4rp5 — PocketJDSP is a fork of it."},
@@ -71,6 +84,31 @@ final class AboutPages {
             host.sectionLabel(content, item[0]);
             SettingsKit.note(content, item[1]);
         }
+    }
+
+    /** Settings → Obtainium: automatic updates from the GitHub releases. */
+    static void obtainium(OverlayService host, LinearLayout content) {
+        SettingsKit.note(content, "Obtainium is a free app that installs updates straight from GitHub. Add Pocket_Tweak to it and it tells you when "
+                + "a new release is out and installs it for you, with your settings kept.");
+        Button add = new Button(content.getContext());
+        add.setText("Add Pocket_Tweak to Obtainium");
+        add.setTextSize(13);
+        host.styleSettingsButton(add);
+        add.setOnClickListener(v -> {
+            if (host.openUri(android.net.Uri.parse(obtainiumLink())))
+                return;
+            host.message("Obtainium isn't installed yet: get it first, then tap this again");
+            host.openUri(android.net.Uri.parse(OBTAINIUM_HOME));
+        });
+        content.addView(add, new LinearLayout.LayoutParams(-1, ControlStyle.dp(content.getContext(), 46)));
+        SettingsKit.note(content, "Don't have Obtainium? Get it from its GitHub page or F-Droid, then come back and tap the button. "
+                + "Obtainium picks the Pocket_Tweak download from each release; PocketJDSP comes bundled inside it.");
+        Button get = new Button(content.getContext());
+        get.setText("Get Obtainium");
+        get.setTextSize(13);
+        host.styleSettingsButton(get);
+        get.setOnClickListener(v -> host.openUri(android.net.Uri.parse(OBTAINIUM_HOME)));
+        content.addView(get, new LinearLayout.LayoutParams(-1, ControlStyle.dp(content.getContext(), 46)));
     }
 
     static void licensing(OverlayService host, LinearLayout content) {

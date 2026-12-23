@@ -161,6 +161,34 @@ public final class OverlayService extends Service implements DeckController.Host
         channel.setDescription("Background controls. You can hide this notification without stopping Pocket_Tweak."); channel.setShowBadge(false); channel.setSound(null,null); channel.enableVibration(false);
         notifications.createNotificationChannel(channel);
         startForeground(41,controlsNotification(false));
+        watchNightLight();
+        burnIn.start();
+    }
+    private final BurnInGuard burnIn=new BurnInGuard(this);
+    DeckController controllerOrNull(){return controller;}
+    /** Night light rewrites the shared colour matrix when it changes: send the saved colours again afterwards. */
+    private final android.database.ContentObserver nightLightObserver=new android.database.ContentObserver(new Handler(Looper.getMainLooper())){
+        @Override public void onChange(boolean selfChange){
+            ScreenColour.nightLightOn=readNightLight();ScreenColour.invalidate();
+            // Night light fades in and out over about three seconds, rewriting the matrix on every
+            // step: send the colours once the fade is over (and once more to be safe).
+            Handler main=new Handler(Looper.getMainLooper());
+            main.removeCallbacks(reapplyColours);
+            main.postDelayed(reapplyColours,3300);main.postDelayed(reapplyColours,5200);
+        }
+    };
+    private final Runnable reapplyColours=()->{ScreenColour.invalidate();applyScreenColour();};
+    private boolean readNightLight(){
+        try{return android.provider.Settings.Secure.getInt(getContentResolver(),"night_display_activated",0)==1;}
+        catch(RuntimeException unreadable){
+            UiState.ControlStatus night=controller==null?null:controller.state.controls.get("night");
+            return night!=null&&night.active;
+        }
+    }
+    private void watchNightLight(){
+        ScreenColour.nightLightOn=readNightLight();
+        try{getContentResolver().registerContentObserver(android.provider.Settings.Secure.getUriFor("night_display_activated"),false,nightLightObserver);}catch(RuntimeException ignored){}
+        try{getContentResolver().registerContentObserver(android.provider.Settings.Secure.getUriFor("night_display_color_temperature"),false,nightLightObserver);}catch(RuntimeException ignored){}
     }
     private void chooseWindowContext(){
         Display display=((DisplayManager)getSystemService(DISPLAY_SERVICE)).getDisplay(0);
@@ -413,7 +441,9 @@ public final class OverlayService extends Service implements DeckController.Host
         if(deviceLocked())return;
         if(SetupReadiness.shouldRouteToSetup(SetupReadiness.inspect(this,dashboardReady))){requestReadyEntry(SHOW);return;}
         panelImeVisible=handleImeVisible;
-        try{choosePanelWindowContext();}catch(Exception error){message("The selected display is unavailable");return;}
+        try{choosePanelWindowContext();}catch(Exception error){
+            if(controller.panelTargetsExternal()){fallBackToHandheld();return;}
+            message("The selected display is unavailable");return;}
         if(handle==null&&floatingEnabled())addHandle();
         Rect bounds=mainDisplayBounds();
         boolean full=controller.state.fullScreen;
@@ -428,6 +458,10 @@ public final class OverlayService extends Service implements DeckController.Host
         WindowManager.LayoutParams params=new WindowManager.LayoutParams(width,height,windowType,panelFlags,
             PixelFormat.TRANSLUCENT);
         if(full)params.setFitInsetsTypes(0);
+        // The dashboard is laid out for landscape: while it is open on the handheld it asks Android
+        // for landscape, so a portrait-only app underneath (Tidal and the like) can't turn it sideways.
+        // Android returns to the app's own orientation as soon as the dashboard closes.
+        if(!controller.panelTargetsExternal())params.screenOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
         applyPanelBlur(params);
         setReceiveInsetsIgnoringZOrder(params);
         params.gravity=full?Gravity.TOP|Gravity.LEFT:Gravity.CENTER;params.y=full?0:-dp(8);params.setTitle("DuoDash control center");
@@ -443,7 +477,17 @@ public final class OverlayService extends Service implements DeckController.Host
             if(event.getAction()==MotionEvent.ACTION_OUTSIDE&&activeDialog==null&&!settingsOpen){closePanel();return true;}
             return false;
         });
-        windows.addView(panelRoot,params);installPanelImeInsets(panelRoot);panelRoot.requestApplyInsets();panelShowing=true;syncHandleVisibility();updateDualAnimation();applyGameAudio(true);startWidgets();sendWatch();
+        try{windows.addView(panelRoot,params);}
+        catch(RuntimeException refused){
+            // Android refused the window (typically a mirrored top screen without desktop mode).
+            panelRoot=null;panel=null;
+            if(controller.panelTargetsExternal()){fallBackToHandheld();return;}
+            message("Android could not show the dashboard");return;
+        }
+        if(controller.panelTargetsExternal())verifyExternalPanel(panelRoot);
+        // Opened over a portrait app: Android is about to turn the screen to landscape for the dashboard.
+        panelRotatingToLandscape=!controller.panelTargetsExternal()&&bounds.width()<bounds.height();
+        installPanelImeInsets(panelRoot);panelRoot.requestApplyInsets();panelShowing=true;syncHandleVisibility();updateDualAnimation();applyGameAudio(true);startWidgets();sendWatch();
         dashboardControllerInput=controllerTarget&&!touchOnlyEnabled();
         panel.enableControllerNavigation(dashboardControllerInput);
         if(dashboardControllerInput)controller.controllerFocus(true);
@@ -510,7 +554,7 @@ public final class OverlayService extends Service implements DeckController.Host
             if(settingsPage!=null)settingsPage.restoreScroll(y);
         }
     }
-    @Override public void closePanel() {
+    @Override public void closePanel() {panelRotatingToLandscape=false;
         rememberPlace();
         if(panelShowing){applyGameAudio(false);HotkeyTips.dashboardClosed(this);}
         HomeWidgets.stopMedia();HomeWidgets.onChange=null;
@@ -543,6 +587,33 @@ public final class OverlayService extends Service implements DeckController.Host
         if(controller!=null)controller.panelOpen(false);
         sendWatch();
     }
+    /** The dashboard could not appear on the top screen: bring it back here instead of losing it. */
+    private void fallBackToHandheld(){
+        if(controller==null)return;
+        controller.showDuoDashOn(controller.layoutKey(),"handheld");
+        message(DesktopMode.enabled(this)?"The top screen did not accept the dashboard, so it stays on this screen"
+            :"The top screen is mirroring. Turn on Settings → Display → Use as a second display to put the dashboard there");
+        new Handler(Looper.getMainLooper()).postDelayed(()->{if(!panelShowing)showPanel();},300);
+    }
+    /**
+     * Opening Pocket_Tweak is the way back if the dashboard went missing on a mirrored top screen:
+     * without desktop mode it returns to this screen. A dashboard visibly on the top screen stays.
+     */
+    void recoverHiddenDashboard(){
+        if(controller==null||!controller.panelTargetsExternal()||DesktopMode.enabled(this))return;
+        boolean visible=panelShowing&&panelRoot!=null&&panelRoot.isAttachedToWindow()&&panelRoot.getWindowVisibility()==View.VISIBLE;
+        if(visible)return;
+        controller.showDuoDashOn(controller.layoutKey(),"handheld");
+    }
+    /** Some mirrored screens accept the window but never draw it: check it really appeared. */
+    private void verifyExternalPanel(View root){
+        new Handler(Looper.getMainLooper()).postDelayed(()->{
+            if(root!=panelRoot||!panelShowing||controller==null||!controller.panelTargetsExternal())return;
+            boolean drawn=root.isAttachedToWindow()&&root.getDisplay()!=null&&root.getDisplay().getState()==Display.STATE_ON
+                &&root.getWindowVisibility()==View.VISIBLE&&root.getWidth()>0&&root.getHeight()>0;
+            if(!drawn){closePanel();fallBackToHandheld();}
+        },1500);
+    }
     @Override public void displayTargetChanged(){
         boolean reopen=panelShowing||activeDialog!=null;boolean reopenSettings=settingsOpen;String reopenCategory=settingsCategory;
         clearSystemShadeOwnership();
@@ -561,6 +632,9 @@ public final class OverlayService extends Service implements DeckController.Host
         state.controls.put(GameMode.ID,new UiState.ControlStatus(state.bridgeReady,focus,state.bridgeReady?(focus?"On":"Off"):"Connect system controls"));
         if(state.bridgeReady&&!watchSent){
             watchSent=true;sendWatch();AudioFocusApps.restoreAll(this,controller);
+            // System controls are live: the pairing keypad notification has no job left.
+            BridgeActivationService.helperReady=true;
+            if(OnDeviceBridge.isPaired(this))BridgeActivationService.clearPairingNotification(this);
             // PocketJDSP may restart its equalizer from the background (after recents "Clear all").
             if(EqKeepAlive.installed(this)){EqKeepAlive.start(this);controller.helperRequest("allow_background",new org.json.JSONObject(),null);}
             sendRefreshPolicy();
@@ -668,8 +742,30 @@ public final class OverlayService extends Service implements DeckController.Host
         systemShadeOwnsHandle=false;systemShadeDisplay=-1;
         syncHandleVisibility();
     }
+    private void fitPanelAfterRotation(){
+        if(!panelShowing||panelRoot==null||controller==null)return;
+        ViewGroup.LayoutParams current=panelRoot.getLayoutParams();
+        if(!(current instanceof WindowManager.LayoutParams))return;
+        WindowManager.LayoutParams params=(WindowManager.LayoutParams)current;
+        if(!controller.state.fullScreen){
+            Rect bounds=mainDisplayBounds();
+            params.width=Math.min(dp(620),bounds.width()-dp(24));
+            params.height=Math.min(dp(406),bounds.height()-dp(68));
+        }
+        try{((WindowManager)panelRoot.getContext().getSystemService(WINDOW_SERVICE)).updateViewLayout(panelRoot,params);}catch(RuntimeException ignored){}
+        if(panel!=null)panel.render(controller.state);
+    }
+    /** True from opening the dashboard over a portrait app until the screen has turned to landscape. */
+    private boolean panelRotatingToLandscape;
     @Override public void onConfigurationChanged(android.content.res.Configuration config){
         super.onConfigurationChanged(config);
+        if(panelShowing&&panelRotatingToLandscape&&panelRoot!=null&&config.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE){
+            // Our own landscape request: resize the open dashboard in place. Rebuilding it would drop the
+            // request, let the app turn the screen back to portrait, and start over.
+            panelRotatingToLandscape=false;
+            new Handler(Looper.getMainLooper()).post(this::fitPanelAfterRotation);
+            return;
+        }
         new Handler(Looper.getMainLooper()).post(this::reconnectWindows);
     }
     @Override public void showSetup() {
@@ -759,10 +855,11 @@ public final class OverlayService extends Service implements DeckController.Host
     }
     /** Applies colour values immediately (root through PServer, helper as fallback). */
     private void applyScreenColour(int[] values){
-        ScreenColour.apply(this,values,(v,matrix)->new Handler(Looper.getMainLooper()).post(()->{
+        ScreenColour.apply(this,values,(v,matrix,tint)->new Handler(Looper.getMainLooper()).post(()->{
             if(controller==null||!controller.state.bridgeReady){screenColourApplied=false;return;}
             try{
                 org.json.JSONObject args=new org.json.JSONObject().put("matrix",matrix);
+                if(tint!=null)args.put("tint",new org.json.JSONArray().put(tint[0]).put(tint[1]).put(tint[2]));
                 for(int i=0;i<ScreenColour.KEYS.length;i++)args.put(ScreenColour.KEYS[i],v[i]);
                 controller.helperRequest("display_color",args,result->{if(result==null)screenColourApplied=false;});
             }catch(org.json.JSONException ignored){}
@@ -1093,7 +1190,7 @@ public final class OverlayService extends Service implements DeckController.Host
     private static String nonempty(String value,String fallback){return value==null||value.trim().isEmpty()?fallback:value;}
     void populateSettingsCategory(String category,LinearLayout content){
         if(controller==null)return;
-        switch(category){case "widgets":content.addView(new WidgetSettingsView(content.getContext(),this,controller),new LinearLayout.LayoutParams(-1,-2));break;case "appearance":content.addView(new AppearanceSettingsView(content.getContext(),this),new LinearLayout.LayoutParams(-1,-2));break;case "output":buildOutputSettings(content);break;case "dashboard":buildDashboardSettings(content);break;case "screenshots":buildScreenshotSettings(content);break;case "screen":buildScreenSettings(content);break;case "lights":buildLightsSettings(content);break;case "audio":buildAudioSettings(content);break;case "power":buildPowerSettings(content);break;case "connection":buildConnectionSettings(content);addDiagnostics(content);break;case "about":content.addView(new AboutDeviceView(content.getContext(),this,controller),new LinearLayout.LayoutParams(-1,-2));break;case "privacy":AboutPages.privacy(this,content);break;case "credits":AboutPages.credits(this,content);break;case "hotkeys":buildHotkeySettings(content);break;case "configuration":ConfigBackup.settings(this,content);break;case "licensing":AboutPages.licensing(this,content);break;case "developer":DevTools.buildSettings(this,content);break;case "padtest":content.addView(new ControllerTestView(content.getContext()),new LinearLayout.LayoutParams(-1,-2));break;case "shortcuts":disposeShortcutEditors();shortcutSettings=new ShortcutSettingsView(content.getContext(),this,controller);content.addView(shortcutSettings,new LinearLayout.LayoutParams(-1,-2));break;}
+        switch(category){case "widgets":content.addView(new WidgetSettingsView(content.getContext(),this,controller),new LinearLayout.LayoutParams(-1,-2));break;case "appearance":content.addView(new AppearanceSettingsView(content.getContext(),this),new LinearLayout.LayoutParams(-1,-2));break;case "output":buildOutputSettings(content);break;case "dashboard":buildDashboardSettings(content);break;case "screenshots":buildScreenshotSettings(content);break;case "screen":buildScreenSettings(content);break;case "lights":buildLightsSettings(content);break;case "audio":buildAudioSettings(content);break;case "power":buildPowerSettings(content);break;case "connection":buildConnectionSettings(content);addDiagnostics(content);break;case "about":content.addView(new AboutDeviceView(content.getContext(),this,controller),new LinearLayout.LayoutParams(-1,-2));break;case "privacy":AboutPages.privacy(this,content);break;case "credits":AboutPages.credits(this,content);break;case "hotkeys":buildHotkeySettings(content);break;case "configuration":ConfigBackup.settings(this,content);break;case "obtainium":AboutPages.obtainium(this,content);break;case "licensing":AboutPages.licensing(this,content);break;case "developer":DevTools.buildSettings(this,content);break;case "padtest":content.addView(new ControllerTestView(content.getContext()),new LinearLayout.LayoutParams(-1,-2));break;case "shortcuts":disposeShortcutEditors();shortcutSettings=new ShortcutSettingsView(content.getContext(),this,controller);content.addView(shortcutSettings,new LinearLayout.LayoutParams(-1,-2));break;}
     }
     TextView sectionLabel(LinearLayout parent,String text){
         TextView label=new TextView(parent.getContext());label.setText(text);label.setTextSize(12);label.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));label.setTextColor(ControlStyle.palette().hasRainbow()?ControlStyle.palette().rainbowInk(sectionCount(parent),ControlStyle.MUTED):ControlStyle.MUTED);label.setTag("section");label.setAllCaps(true);label.setLetterSpacing(.1f);label.setPadding(0,dp(14),0,dp(5));parent.addView(label,new LinearLayout.LayoutParams(-1,dp(42)));return label;
@@ -1136,6 +1233,20 @@ public final class OverlayService extends Service implements DeckController.Host
         SettingsKit.note(content,"How far one D-pad press moves the brightness sliders on the dashboard.");
         settingSwitch(content,"Remember brightness per display",getSharedPreferences("ui",MODE_PRIVATE).getBoolean("perDisplayBrightness",false),v->getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean("perDisplayBrightness",v).apply());
         SettingsKit.note(content,"Off: brightness and volume stay as you set them when you plug in or unplug a screen or TV. On: each display (the handheld, the Dual Screen, each TV or monitor) keeps its own brightness and volume, restored when you connect it again.");
+        sectionLabel(content,"Top screen");
+        settingSwitch(content,"Use as a second display",DesktopMode.enabled(this),v->{
+            if(!DesktopMode.set(this,v)){message("Connect system controls first, or turn on Force desktop mode in Developer options");refreshSettingsPage();return;}
+            message(v?"Top screen is now its own display":"Top screen mirrors this screen again");
+        });
+        SettingsKit.note(content,"Off: the Dual Screen Add-on (or a TV or monitor) shows a copy of this screen. On: it becomes its own screen, so apps, the dashboard and the top-screen animation can go there. "
+            +"This is Android's Force desktop mode in Developer options. If the top screen doesn't change right away, unplug it and plug it back in.");
+        sectionLabel(content,"Burn-in protection");
+        settingSwitch(content,"Screensaver when idle",BurnInGuard.enabled(this),v->{BurnInGuard.prefs(this).edit().putBoolean(BurnInGuard.ENABLED,v).apply();burnIn.reset();});
+        String[] waits=new String[BurnInPolicy.MINUTES.length];for(int i=0;i<waits.length;i++)waits[i]=BurnInPolicy.MINUTES[i]+" min";
+        SettingsKit.choice(content,"Wait",waits,BurnInGuard.prefs(this).getInt(BurnInGuard.MINUTES,BurnInPolicy.DEFAULT_MINUTES_INDEX),index->{BurnInGuard.prefs(this).edit().putInt(BurnInGuard.MINUTES,index).apply();burnIn.reset();});
+        SettingsKit.choice(content,"Style",BurnInGuard.STYLES,BurnInGuard.prefs(this).getInt(BurnInGuard.STYLE,0),index->BurnInGuard.prefs(this).edit().putInt(BurnInGuard.STYLE,index).apply());
+        SettingsKit.note(content,"OLED screens can keep a faint image of things that stay still for a long time. When nothing on screen changes and you haven't touched anything for the chosen time, a screensaver covers the screen, including the top screen or a TV when it shows its own content. "
+            +"Any touch or button brings you straight back, and that press doesn't reach your game. Videos and moving scenes never trigger it. Needs system controls.");
         sectionLabel(content,"Refresh rate");
         settingSwitch(content,"Maintain high refresh rate",getSharedPreferences("ui",MODE_PRIVATE).getBoolean(RefreshTogglePolicy.MAINTAIN_PREF,false),v->{getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean(RefreshTogglePolicy.MAINTAIN_PREF,v).apply();sendRefreshPolicy();});
         SettingsKit.note(content,"While the 60/120 Hz control is set to 120 Hz, keeps the screen at 120 Hz. Normally Pocket_Tweak steps back when Android switches to 60 Hz, for example when the Dual Screen add-on connects or the screen wakes. With this on, it puts 120 Hz straight back instead. Uses slightly more battery. Settings → About device → Refresh rate (helper) shows how often it had to step in.");
@@ -1243,6 +1354,7 @@ public final class OverlayService extends Service implements DeckController.Host
         buildWidgetOptions(content);
         sectionLabel(content,"Dual-screen animation");
         settingSwitch(content,"Animate the top screen",DualScreenAnimation.enabled(this),v->{DualScreenAnimation.setEnabled(this,v);dualAnimation.hide();updateDualAnimation();});
+        SettingsKit.note(content,"The animation needs the top screen set up as a second display: turn on Display → Top screen → Use as a second display.");
         SettingsKit.slider(content,"Animation transparency",0,90,DualScreenAnimation.transparency(this),"%",(value,done)->{if(!done)return;DualScreenAnimation.setTransparency(this,value);dualAnimation.hide();updateDualAnimation();});
         {
             int styleIndex=java.util.Arrays.asList(DualScreenAnimation.STYLES).indexOf(DualScreenAnimation.style(this));
@@ -1658,6 +1770,7 @@ public final class OverlayService extends Service implements DeckController.Host
                 if(SystemClock.uptimeMillis()-mediaGrantedAt<2500)return;
                 if(HomeWidgets.mediaAllowed()){HomeWidgets.playPause();return;}
                 performControl("media");return;
+            case "player_open":openPlayingApp();return;
             case "player_next":HomeWidgets.next();return;
             case "player_previous":HomeWidgets.previous();return;
             case "mixer":showMixerSheet();return;
@@ -1810,6 +1923,31 @@ public final class OverlayService extends Service implements DeckController.Host
     }
     private String targetPackage(Intent intent){android.content.pm.ResolveInfo resolved=getPackageManager().resolveActivity(intent,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);return resolved==null||resolved.activityInfo==null?"":resolved.activityInfo.packageName;}
     private void openSettings(String action){Intent intent=new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);int target=controller.dockedMode()?0:controller.dashboardDisplayId();if(target==0&&!controller.dockedMode())controller.wakeHandheldForActivity(targetPackage(intent));dismissForLaunch();try{startActivity(intent,ActivityOptions.makeBasic().setLaunchDisplayId(target).toBundle());}catch(ActivityNotFoundException error){message("Android settings are unavailable");}}
+    /** Opens a link (or another app's deep link) on the screen the dashboard is on. Returns false if nothing can open it. */
+    boolean openUri(android.net.Uri uri){
+        Intent intent=new Intent(Intent.ACTION_VIEW,uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if(intent.resolveActivity(getPackageManager())==null)return false;
+        int target=controller==null||controller.dockedMode()?0:controller.dashboardDisplayId();
+        dismissForLaunch();
+        try{startActivity(intent,ActivityOptions.makeBasic().setLaunchDisplayId(target).toBundle());return true;}
+        catch(RuntimeException failed){try{startActivity(intent);return true;}catch(RuntimeException ignored){return false;}}
+    }
+    /** Opens the app the player is following, on the screen the dashboard is on. */
+    private void openPlayingApp(){
+        String pkg=HomeWidgets.playingApp();
+        if(pkg.isEmpty()){message("Nothing is playing");return;}
+        int target=controller.dockedMode()?0:controller.dashboardDisplayId();
+        if(target==0&&!controller.dockedMode())controller.wakeHandheldForActivity(pkg);
+        dismissForLaunch();
+        ActivityOptions options=ActivityOptions.makeBasic().setLaunchDisplayId(target);
+        if(Build.VERSION.SDK_INT>=34)options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+        android.app.PendingIntent session=HomeWidgets.sessionActivity();
+        if(session!=null)try{session.send(this,0,null,null,null,null,options.toBundle());return;}catch(Exception fallBack){}
+        Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
+        if(launch==null){message("Could not open "+pkg);return;}
+        try{startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),options.toBundle());}
+        catch(RuntimeException failed){message("Could not open the playing app");}
+    }
     private void openQuickSettings(){
         DeckAccessibilityService accessibility=DeckAccessibilityService.connected;
         if(accessibility==null){message("Enable Pocket_Tweak in Accessibility to open Quick settings.");return;}
@@ -2095,6 +2233,8 @@ public final class OverlayService extends Service implements DeckController.Host
     @Override public void onDestroy() {
         AlbumTheme.onColoursChanged=null;resolutionUiHandler.removeCallbacks(albumRetheme);
         try{unregisterReceiver(screenOffReceiver);}catch(RuntimeException ignored){}
+        try{getContentResolver().unregisterContentObserver(nightLightObserver);}catch(RuntimeException ignored){}
+        burnIn.stop();
         try{unregisterReceiver(audioSessions);}catch(RuntimeException ignored){}
         try{unregisterReceiver(batteryReceiver);}catch(RuntimeException ignored){}
         resolutionUiHandler.removeCallbacks(dispatchPendingShortcuts);pendingControlShortcuts.clear();

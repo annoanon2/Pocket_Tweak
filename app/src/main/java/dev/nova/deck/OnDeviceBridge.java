@@ -147,16 +147,18 @@ final class OnDeviceBridge {
             String command=BridgeBootstrapCommand.build(apk,Process.myUid(),token);
             String response="";Exception shellFailure=null;
             try{response=shell(adb,command);}catch(Exception error){shellFailure=error;}
-            long deadline=SystemClock.elapsedRealtime()+5000;
+            long deadline=SystemClock.elapsedRealtime()+10000;
             while(SystemClock.elapsedRealtime()<deadline){
                 try{
                     if(new BridgeClient(context).isHealthy())return "System controls connected.";
                 }catch(Exception ignored){}
                 Thread.sleep(200);
             }
-            if(shellFailure!=null)throw new IllegalStateException("Android closed the startup stream before Pocket_Tweak could confirm its control service.",shellFailure);
-            if(!response.matches("(?s).*\\b[0-9]+\\b.*"))throw new IllegalStateException("The Android shell did not start Pocket_Tweak's control service.");
-        throw new IllegalStateException("Pocket_Tweak started, but its controls did not respond.");
+            // The helper never answered: keep what the device says about why, for "Copy setup log".
+            saveSetupLog(context,adb,response,shellFailure);
+            if(shellFailure!=null)throw new IllegalStateException("Pocket_Tweak's control service didn't start. Tap Trouble reconnecting? → Copy setup log and send it to the developer.",shellFailure);
+            if(!response.matches("(?s).*\\b[0-9]+\\b.*"))throw new IllegalStateException("The Android shell did not start Pocket_Tweak's control service. Tap Trouble reconnecting? → Copy setup log and send it to the developer.");
+        throw new IllegalStateException("Pocket_Tweak started, but its controls did not respond. Tap Trouble reconnecting? → Copy setup log and send it to the developer.");
     }
 
     private static String readExistingToken(Context context)throws Exception{
@@ -205,6 +207,33 @@ final class OnDeviceBridge {
         if(value==null)return 0;
         try{int port=Integer.parseInt(value.trim());return port>=1&&port<=65535?port:0;}
         catch(NumberFormatException ignored){return 0;}
+    }
+
+    static final String SETUP_LOG="setup-log.txt";
+
+    /** Collects the helper's own log and a few device facts when startup fails. Never throws. */
+    private static void saveSetupLog(Context context,OnDeviceAdb adb,String response,Exception shellFailure){
+        StringBuilder log=new StringBuilder();
+        log.append("Pocket_Tweak setup log · ").append(new java.util.Date()).append('\n');
+        try{log.append("App ").append(context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName).append('\n');}catch(Exception ignored){}
+        log.append("Android ").append(android.os.Build.VERSION.RELEASE).append(" · ").append(android.os.Build.MODEL).append(" · ").append(android.os.Build.DISPLAY).append('\n');
+        log.append("Start response: ").append(response==null||response.isEmpty()?"(none)":response).append('\n');
+        if(shellFailure!=null)log.append("Start stream: ").append(shellFailure).append('\n');
+        log.append("--- device ---\n").append(collect(adb,"getenforce 2>&1; echo helper pids: $(pidof pockettweak_helper); command -v setsid nohup app_process 2>&1; ls -l /data/local/tmp/nova-deck-bridge.log 2>&1")).append('\n');
+        log.append("--- helper log ---\n").append(collect(adb,"tail -n 80 /data/local/tmp/nova-deck-bridge.log 2>&1")).append('\n');
+        try(OutputStream output=context.openFileOutput(SETUP_LOG,Context.MODE_PRIVATE)){output.write(log.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception ignored){}
+    }
+    /** Like shell(), but keeps whatever arrived when the stream ends badly, and caps the size. */
+    private static String collect(OnDeviceAdb adb,String command){
+        ByteArrayOutputStream output=new ByteArrayOutputStream();
+        try(AdbStream stream=adb.openStream("shell:"+command);InputStream input=stream.openInputStream()){
+            byte[] buffer=new byte[512];int n;while((n=input.read(buffer))!=-1&&output.size()<16384)output.write(buffer,0,n);
+        }catch(Exception error){if(output.size()==0)return "(unavailable: "+error.getMessage()+")";}
+        return output.toString().trim();
+    }
+    static String setupLog(Context context){
+        File file=new File(context.getFilesDir(),SETUP_LOG);if(!file.isFile())return null;
+        try{return new String(java.nio.file.Files.readAllBytes(file.toPath()),java.nio.charset.StandardCharsets.UTF_8);}catch(Exception unreadable){return null;}
     }
 
     private static String shell(OnDeviceAdb adb,String command)throws Exception{

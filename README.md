@@ -6,6 +6,8 @@
 
 **[⬇ Download the latest release](https://github.com/annoanon2/Pocket_Tweak/releases/latest)** · Android 13+ · GPL-3.0
 
+[![Add to Obtainium](https://img.shields.io/badge/Add_to-Obtainium-6750A4?style=for-the-badge)](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://app/%7B%22id%22%3A%22dev.nova.deck%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fannoanon2%2FPocket_Tweak%22%2C%22author%22%3A%22annoanon2%22%2C%22name%22%3A%22Pocket_Tweak%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22Pocket_Tweak%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%7D%22%7D)
+
 ## Introduction
 
 Pocket_Tweak is an all-in-one software solution for Retroid devices. Its main feature is an interactive dashboard with independent brightness sliders and hotkeys, for single-screen and dual-screen setups (including the Retroid Dual Screen Add-on).
@@ -39,7 +41,7 @@ I collect no data from this app. The APK and the source code are the only things
 
 ## Setup
 
-1. Install the APK from [Releases](https://github.com/annoanon2/Pocket_Tweak/releases/latest).
+1. Install the APK from [Releases](https://github.com/annoanon2/Pocket_Tweak/releases/latest), or tap **Add to Obtainium** above to get updates automatically ([Obtainium](https://github.com/ImranR98/Obtainium) needs to be installed).
 2. If Android blocks the accessibility service, go to App info → ⋮ → **Allow restricted settings**.
 3. Open Pocket_Tweak and follow the setup wizard.
 
@@ -69,6 +71,8 @@ No accounts, ads, analytics, crash reporting or logs.
 This app was made with the help of AI. My goal with this project was not to create a replacement for a potential human-coded version that could do the same thing. It was rather to fix my biggest issues on devices such as the RP5, which lack a dedicated software ecosystem that lets you tweak all these settings in one place. This app has been through over 20 internal builds, and I've spent well over 10 hours testing it in total.
 
 If your device is not supported or you don't want to use something created with AI: fork it! I'd be very glad to see someone make something like this with proper human-made code, and I will link to any project I find doing so below.
+
+*No human-made alternatives yet.*
 
 ## Building
 

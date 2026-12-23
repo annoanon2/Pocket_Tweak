@@ -30,6 +30,7 @@ public final class BridgeMain {
     private final DockedCanvasLease dockedCanvasLease=new DockedCanvasLease(device::run);
     private final PanelFocusLease panelFocusLease=new PanelFocusLease();
     private GamepadMonitor gamepad;
+    private InputActivity inputActivity;
     private final Map<Integer,DimLayer> layers=new HashMap<>();
     private final Map<String,Integer> compositionStacks=new HashMap<>();
     private final Map<Integer,Integer> movedTaskDestinations=new HashMap<>();
@@ -226,6 +227,33 @@ public final class BridgeMain {
      * downscaled display capture (fast); falls back to screencap a few times a second.
      */
     private final java.util.Map<Integer,Long> ambientAtByDisplay=new java.util.HashMap<>();
+    /** One small capture of a physical screen (32x18), or null. Shares the ambient capture setup. */
+    private int[] capturePixels(int display){
+        try{
+            Object args=ambientArgsByDisplay.get(display);
+            if(args==null){
+                Object info=info(display);String identity=info==null?"":string(info,"uniqueId");
+                if(!identity.matches("local:[0-9]+"))return null;
+                Object token=surfaceClass.getMethod("getPhysicalDisplayToken",long.class).invoke(null,Long.parseLong(identity.substring(6)));
+                Class<?> builder;
+                try{builder=Class.forName("android.window.ScreenCapture$DisplayCaptureArgs$Builder");}
+                catch(ClassNotFoundException older){builder=Class.forName("android.view.SurfaceControl$DisplayCaptureArgs$Builder");}
+                Object b=builder.getConstructor(Class.forName("android.os.IBinder")).newInstance(token);
+                builder.getMethod("setSize",int.class,int.class).invoke(b,32,18);
+                args=builder.getMethod("build").invoke(b);ambientArgsByDisplay.put(display,args);
+            }
+            Object shot;
+            try{shot=Class.forName("android.window.ScreenCapture").getMethod("captureDisplay",args.getClass()).invoke(null,args);}
+            catch(ClassNotFoundException older){shot=surfaceClass.getMethod("captureDisplay",args.getClass()).invoke(null,args);}
+            if(shot==null)return null;
+            android.graphics.Bitmap hardware=(android.graphics.Bitmap)shot.getClass().getMethod("asBitmap").invoke(shot);
+            android.graphics.Bitmap soft=hardware.copy(android.graphics.Bitmap.Config.ARGB_8888,false);
+            hardware.recycle();
+            int[] pixels=new int[soft.getWidth()*soft.getHeight()];
+            soft.getPixels(pixels,0,soft.getWidth(),0,0,soft.getWidth(),soft.getHeight());soft.recycle();
+            return pixels;
+        }catch(Throwable unavailable){ambientArgsByDisplay.remove(display);return null;}
+    }
     private int[] ambientSample(int display){
         final int w=32,h=18;
         // External screens and TVs are captured at most 4 times a second: frequent captures of an
@@ -501,6 +529,22 @@ public final class BridgeMain {
                 }
                 if(picked==null)return new JSONObject().put("message","Screen colours unavailable");
                 return new JSONObject().put("left",picked[0]).put("right",picked[1]);
+            }
+            case "input_idle":{
+                // Burn-in protection: how long since anyone touched or pressed anything. Started on first use.
+                if(inputActivity==null)inputActivity=new InputActivity();
+                return new JSONObject().put("available",inputActivity.available()).put("idleMs",inputActivity.idleMillis());
+            }
+            case "screen_thumb":{
+                // Burn-in protection: a 32x18 brightness map of one screen (one hex digit per cell).
+                int external=externalAudioDisplay();
+                int screen=request.optInt("screen",0)==1?external:0;
+                if(screen<0)return new JSONObject().put("message","No such screen");
+                int[] pixels=capturePixels(screen);
+                if(pixels==null)return new JSONObject().put("message","Screen unavailable");
+                StringBuilder map=new StringBuilder(pixels.length);
+                for(int c:pixels){int luma=(((c>>16)&255)*77+((c>>8)&255)*150+(c&255)*29)>>8;map.append(Character.forDigit(luma>>4,16));}
+                return new JSONObject().put("map",map.toString());
             }
             case "system_screenshot":device.run("input","keyevent","120");return new JSONObject().put("message","Screenshot taken");
             case "allow_media_listener":device.run("cmd","notification","allow_listener","dev.nova.deck/dev.nova.deck.MediaListenerService");return new JSONObject().put("message","Media access allowed");
@@ -1463,8 +1507,11 @@ public final class BridgeMain {
             transactionClass.getMethod("setColor",surfaceClass,float[].class).invoke(transaction,layer.surface,new float[]{0,0,0});
             int extent=Math.max(integer(info,"logicalWidth"),integer(info,"logicalHeight"));
             transactionClass.getMethod("setWindowCrop",surfaceClass,int.class,int.class).invoke(transaction,layer.surface,extent,extent);
-            transactionClass.getMethod("setAlpha",surfaceClass,float.class).invoke(transaction,layer.surface,ControlLogic.dimAlpha(percent));
-            transactionClass.getMethod("show",surfaceClass).invoke(transaction,layer.surface);
+            float alpha=ControlLogic.dimAlpha(percent);
+            transactionClass.getMethod("setAlpha",surfaceClass,float.class).invoke(transaction,layer.surface,alpha);
+            // A see-through layer at full brightness still sits over games on a TV and can force
+            // the HDMI output off its hardware overlays (flicker in some games): hide it instead.
+            transactionClass.getMethod(alpha<=0.001f?"hide":"show",surfaceClass).invoke(transaction,layer.surface);
             transactionClass.getMethod("apply").invoke(transaction);
             layer.checkedAt=android.os.SystemClock.elapsedRealtime();
         } catch(Exception failure){removeLayer(id);throw failure;}

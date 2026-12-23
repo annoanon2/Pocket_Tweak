@@ -88,7 +88,7 @@ public final class DeckAccessibilityService extends AccessibilityService {
                 placement.getFloat("pairingPanelX",-1),placement.getFloat("pairingPanelY",-1));
             pairingParams.gravity=Gravity.TOP|Gravity.LEFT;pairingParams.x=at[0];pairingParams.y=at[1];pairingPanelMoved=false;
             pairingParams.setTitle("DuoDash pairing keypad");
-            pairingWindows.addView(pairingPanel,pairingParams);
+            pairingWindows.addView(pairingPanel,pairingParams);MirrorExclusion.apply(pairingPanel);
             pairingHandler.removeCallbacks(expirePairingPanel);pairingHandler.postDelayed(expirePairingPanel,5*60_000L);
             return true;
         }catch(Exception error){dismissPairingPanel();return false;}
@@ -186,6 +186,8 @@ public final class DeckAccessibilityService extends AccessibilityService {
         }
     }
     @Override protected boolean onKeyEvent(KeyEvent event){
+        // Burn-in screensaver: the press that wakes it stays with it.
+        if(BurnInGuard.consumeKey(event))return true;
         int code=event.getKeyCode();
         // Settings → Controller test: every button goes to the test while it runs.
         if(ControllerTestView.key(event))return true;

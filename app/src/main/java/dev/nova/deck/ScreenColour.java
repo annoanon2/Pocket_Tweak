@@ -18,7 +18,8 @@ final class ScreenColour {
 
     interface Fallback {
         /** Sends the values to the helper; matrix is "set", "reset" or "keep". */
-        void send(int[] values, String matrix);
+        /** tint: Night light's per-channel tint to apply on top, or null. */
+        void send(int[] values, String matrix, float[] tint);
     }
 
     private static final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
@@ -28,6 +29,12 @@ final class ScreenColour {
     });
     private static final AtomicReference<int[]> pending = new AtomicReference<>();
     private static volatile int lastSaturation = -1;
+    /**
+     * Night light owns SurfaceFlinger's 1015 colour matrix while it is on, and rewrites it whenever
+     * it turns on or off. While it is on PocketTweak leaves that matrix alone (saturation still
+     * applies); when it turns off, the saved colours are sent again.
+     */
+    static volatile boolean nightLightOn;
 
     private ScreenColour() {}
 
@@ -63,6 +70,13 @@ final class ScreenColour {
         boolean identity = DisplayColorMath.isIdentity(v[1], v[2], v[3], v[4], v[5]);
         // The 1015 matrix is shared with Night light; leave it alone unless PocketTweak set it.
         String matrix = !identity ? "set" : p.getBoolean(MATRIX_SET, false) ? "reset" : "keep";
+        // Night light writes the same matrix: while it is on, send PocketTweak's colours with its
+        // warm tint folded in, so both show. If the tint can't be worked out, leave Night light alone.
+        float[] tint = null;
+        if (nightLightOn) {
+            tint = NightLightTint.current(context);
+            matrix = tint == null ? "keep" : "set";
+        }
         try {
             if (v[0] != lastSaturation)
                 RootShell.exec("service call SurfaceFlinger 1022 f "
@@ -70,15 +84,16 @@ final class ScreenColour {
             lastSaturation = v[0];
             if (matrix.equals("set"))
                 RootShell.exec(DisplayColorMath.matrixCommand(
-                        DisplayColorMath.matrix(v[1], v[2], v[3], v[4], v[5])));
+                        DisplayColorMath.tinted(DisplayColorMath.matrix(v[1], v[2], v[3], v[4], v[5]), tint)));
             else if (matrix.equals("reset"))
                 RootShell.exec("service call SurfaceFlinger 1015 i32 0");
         } catch (Exception noRoot) {
             lastSaturation = -1;
             if (fallback != null)
-                fallback.send(v, matrix);
+                fallback.send(v, matrix, tint);
         }
-        p.edit().putBoolean(MATRIX_SET, !identity).apply();
+        if (!nightLightOn)
+            p.edit().putBoolean(MATRIX_SET, !identity).apply();
     }
 
     /** Forget what was sent, e.g. after a restart, so the next apply sends everything again. */

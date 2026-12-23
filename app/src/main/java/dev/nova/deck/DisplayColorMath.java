@@ -21,6 +21,30 @@ public final class DisplayColorMath {
         return m;
     }
 
+    /**
+     * Night light's tint for a colour temperature, the way Android's ColorDisplayService works it
+     * out: each channel is a*t^2 + b*t + c from the device's nine coefficients. Null if the
+     * coefficients are missing or unusable.
+     */
+    public static float[] nightTint(int kelvin,float[] coefficients){
+        if(coefficients==null||coefficients.length<9)return null;
+        float t=kelvin,square=t*t;float[] tint=new float[3];
+        for(int i=0;i<3;i++){
+            tint[i]=square*coefficients[i*3]+t*coefficients[i*3+1]+coefficients[i*3+2];
+            if(Float.isNaN(tint[i])||tint[i]<=0f||tint[i]>1.5f)return null;
+        }
+        return tint;
+    }
+
+    /** The colour matrix followed by a per-channel tint (Night light on top of PocketTweak's colours). */
+    public static float[] tinted(float[] m,float[] tint){
+        if(tint==null)return m;
+        float[] out=m.clone();
+        // Column-major 4x4: element (row r, column c) is at c*4+r; scaling row r scales output channel r.
+        for(int r=0;r<3;r++)for(int c=0;c<4;c++)out[c*4+r]*=tint[r];
+        return out;
+    }
+
     public static boolean isIdentity(int brightness,int contrast,int red,int green,int blue){
         return brightness==100&&contrast==100&&red==100&&green==100&&blue==100;
     }

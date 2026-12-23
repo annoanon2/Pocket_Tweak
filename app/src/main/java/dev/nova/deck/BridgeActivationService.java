@@ -140,7 +140,9 @@ public final class BridgeActivationService extends Service {
     private void publishCompletion(String action,boolean success,String detail,boolean afterBoot){publishCompletion(action,success,detail,afterBoot,false);}
     private void publishCompletion(String action,boolean success,String detail,boolean afterBoot,boolean keypadScreen){
         NotificationManager manager=getSystemService(NotificationManager.class);if(manager==null)return;
-        if(success){manager.cancel(PAIR_ID);if(ACTION_PAIR.equals(action)&&!keypadScreen){PairingOverlay.stop();SetupHints.paired(this);}return;}
+        if(success){helperReady=true;manager.cancel(PAIR_ID);PairingKeypad.clear();
+            // Android can post the last keypad update a moment after this; cancel once more.
+            new android.os.Handler(getMainLooper()).postDelayed(()->clearPairingNotification(getApplicationContext()),1500);if(ACTION_PAIR.equals(action)&&!keypadScreen){PairingOverlay.stop();SetupHints.paired(this);}return;}
         if(ACTION_PAIR.equals(action)){
             if(OnDeviceBridge.isPaired(this)){if(!helperReady)manager.notify(PAIR_ID,pairedRetryNotification(detail));}
             else manager.notify(PAIR_ID,pairingNotification(this,detail+" Keep the Android dialog open and reply with the code, optionally followed by its pairing port."));

@@ -1382,6 +1382,15 @@ public final class DashboardView extends FrameLayout {
             scroll.scrollTo(0, y);
     }
 
+    /** Hold a widget outside editing: open resizing (edit mode) on that widget's section. */
+    private boolean holdToResize(String id) {
+        if (editing || state == null || section(id).isEmpty())
+            return false;
+        Haptics.longPress(this);
+        debugInteraction("hold-resize", id);
+        startMove(id, state.layoutKey);
+        return editing;
+    }
     void startMove(String id, String stableKey) {
         String section = section(id);
         if (section.isEmpty())
@@ -2001,6 +2010,16 @@ public final class DashboardView extends FrameLayout {
         private int appliedArt = -1;
         /** Set by a finger tap: tapping the player itself doesn't pause (its buttons do). */
         private long touchTapAt;
+        /** The last finger tap landed on the player's album cover. */
+        private boolean tapOnCover;
+
+        private boolean onCover(float rawX, float rawY) {
+            if (mark == null || !id.equals(HomeWidgets.PLAYER) || mark.getWidth() == 0)
+                return false;
+            int[] at = new int[2];
+            mark.getLocationOnScreen(at);
+            return rawX >= at[0] && rawX < at[0] + mark.getWidth() && rawY >= at[1] && rawY < at[1] + mark.getHeight();
+        }
         private boolean seeking;
         private float seekPreview = -1f;
         private int appliedHeight = -1;
@@ -2051,8 +2070,10 @@ public final class DashboardView extends FrameLayout {
                     return true;
                 }
             }
-            if (action == android.view.MotionEvent.ACTION_UP)
+            if (action == android.view.MotionEvent.ACTION_UP) {
                 touchTapAt = android.os.SystemClock.uptimeMillis();
+                tapOnCover = onCover(event.getRawX(), event.getRawY());
+            }
             return super.dispatchTouchEvent(event);
         }
         void applyScale() {
@@ -2237,8 +2258,17 @@ public final class DashboardView extends FrameLayout {
                 touchTapAt = 0;
                 // A finger tap on a working player does nothing (its buttons play and pause); without
                 // media access the tap still asks for it.
-                if (id.equals(HomeWidgets.PLAYER) && fingerTap && HomeWidgets.mediaAllowed())
+                boolean coverTap = tapOnCover;
+                tapOnCover = false;
+                if (id.equals(HomeWidgets.PLAYER) && fingerTap && HomeWidgets.mediaAllowed()) {
+                    // Only the album cover opens the app that is playing; the rest of the tile does
+                    // nothing (its buttons play and pause).
+                    if (coverTap && !HomeWidgets.playingApp().isEmpty()) {
+                        Haptics.click(this);
+                        actions.control("player_open");
+                    }
                     return;
+                }
                 if (canUse) {
                     Haptics.click(this);
                     actions.control(id);
@@ -2254,13 +2284,15 @@ public final class DashboardView extends FrameLayout {
                     startMoveDrag(this, id);
                     return true;
                 }
-                // Hold a widget: Small / Large and fine-tuning (the screenshot tile keeps its hold-to-capture).
-                if (!id.equals("screenshot") && ControlLogic.action(id) && state != null) {
+                // Game / Focus Mode keeps its hold sheet (what it turns off); the screenshot tile keeps
+                // hold-to-capture. Holding any other widget opens resizing on the dashboard.
+                if (id.equals(GameMode.ID) && state != null) {
                     Haptics.longPress(this);
-                    debugInteraction("size-sheet", id);
                     actions.controlOptions(state.layoutKey, id);
                     return true;
                 }
+                if (!id.equals("screenshot") && state != null && holdToResize(id))
+                    return true;
                 return false;
             });
         }
@@ -2883,7 +2915,7 @@ public final class DashboardView extends FrameLayout {
                     startMoveDrag(this, id);
                     return true;
                 }
-                return false;
+                return holdToResize(id);
             });
         }
         @Override

@@ -438,7 +438,11 @@ final class SetupWizardView extends LinearLayout {
     private void pairAgainHelp(SetupReadiness.Status current){
         TextView disclosure=text(pairAgainHelpExpanded?"Trouble reconnecting? Hide details":"Trouble reconnecting?",12,ACCENT,true);disclosure.setPadding(dp(4),dp(8),dp(4),dp(6));disclosure.setFocusable(true);disclosure.setClickable(true);statusRows.addView(disclosure,new LayoutParams(-1,dp(38)));
         disclosure.setOnClickListener(v->{pairAgainHelpExpanded=!pairAgainHelpExpanded;render(status,step,"",busy);});
-        if(pairAgainHelpExpanded){TextView note=text("If you removed Pocket_Tweak from Android’s paired devices, pair it again with a new code.",12,MUTED,false);note.setLineSpacing(dp(2),1f);note.setPadding(dp(4),0,dp(4),dp(6));statusRows.addView(note,new LayoutParams(-1,-2));Button pairAgain=button("Use a new pairing code",false);statusRows.addView(pairAgain,new LayoutParams(-1,dp(44)));pairAgain.setOnClickListener(v->actions.pairAgain());}
+        if(pairAgainHelpExpanded){String setupLog=OnDeviceBridge.setupLog(getContext());
+            if(setupLog!=null){TextView logNote=text("Still stuck? Copy the setup log and send it to the developer (GitHub issue or Reddit). It says why the control service didn't start, and holds no personal data.",12,MUTED,false);logNote.setLineSpacing(dp(2),1f);logNote.setPadding(dp(4),0,dp(4),dp(6));statusRows.addView(logNote,new LayoutParams(-1,-2));
+                Button copyLog=button("Copy setup log",false);statusRows.addView(copyLog,new LayoutParams(-1,dp(44)));
+                copyLog.setOnClickListener(v->{ClipboardManager manager=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);if(manager!=null){manager.setPrimaryClip(android.content.ClipData.newPlainText("Pocket_Tweak setup log",setupLog));android.widget.Toast.makeText(getContext(),"Setup log copied",android.widget.Toast.LENGTH_SHORT).show();}});}
+            TextView note=text("If you removed Pocket_Tweak from Android’s paired devices, pair it again with a new code.",12,MUTED,false);note.setLineSpacing(dp(2),1f);note.setPadding(dp(4),0,dp(4),dp(6));statusRows.addView(note,new LayoutParams(-1,-2));Button pairAgain=button("Use a new pairing code",false);statusRows.addView(pairAgain,new LayoutParams(-1,dp(44)));pairAgain.setOnClickListener(v->actions.pairAgain());}
     }
 
     private void row(String heading,String detail,String stateText,boolean complete,String buttonText,Runnable action){

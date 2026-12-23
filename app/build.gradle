@@ -6,8 +6,8 @@ android {
         applicationId 'dev.nova.deck'
         minSdk 33
         targetSdk 33
-        versionCode 111
-        versionName '1.0.0'
+        versionCode 112
+        versionName '1.1'
         testInstrumentationRunner 'dev.nova.deck.DeviceChecks'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

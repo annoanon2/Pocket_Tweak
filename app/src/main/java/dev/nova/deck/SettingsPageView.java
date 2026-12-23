@@ -32,8 +32,8 @@ final class SettingsPageView extends FrameLayout {
     private final int TEXT=ControlStyle.TEXT, MUTED=ControlStyle.MUTED, ACCENT=ControlStyle.TEXT, FOCUS=ControlStyle.RED;
     private static final String[] CATEGORIES,LABELS;
     static{
-        java.util.List<String> ids=new java.util.ArrayList<>(Arrays.asList("widgets","appearance","dashboard","output","screen","lights","audio","power","shortcuts","hotkeys","padtest","connection","configuration","about","privacy","credits","licensing"));
-        java.util.List<String> labels=new java.util.ArrayList<>(Arrays.asList("Widgets","Appearance","Dashboard","Display","Colour","LEDs","Audio","Power","Shortcuts","Hotkeys","Controller test","Connection","Configuration","About device","Privacy","Credits","Licensing"));
+        java.util.List<String> ids=new java.util.ArrayList<>(Arrays.asList("widgets","appearance","dashboard","output","screen","lights","audio","power","shortcuts","hotkeys","padtest","connection","configuration","obtainium","about","privacy","credits","licensing"));
+        java.util.List<String> labels=new java.util.ArrayList<>(Arrays.asList("Widgets","Appearance","Dashboard","Display","Colour","LEDs","Audio","Power","Shortcuts","Hotkeys","Controller test","Connection","Configuration","Obtainium","About device","Privacy","Credits","Licensing"));
         // Developer builds only.
         if(DevTools.ENABLED){ids.add("developer");labels.add("Developer");}
         CATEGORIES=ids.toArray(new String[0]);LABELS=labels.toArray(new String[0]);

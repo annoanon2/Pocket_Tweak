@@ -45,7 +45,10 @@ final class ShellDevice {
         if(matrix.equals("keep")){}
         else if(matrix.equals("reset"))run("service","call","SurfaceFlinger","1015","i32","0");
         else{
-            String[] values=dev.nova.deck.DisplayColorMath.matrixCallArguments(dev.nova.deck.DisplayColorMath.matrix(brightness,contrast,red,green,blue));
+            float[] tint=null;
+            org.json.JSONArray night=request.optJSONArray("tint");
+            if(night!=null&&night.length()==3)tint=new float[]{(float)night.getDouble(0),(float)night.getDouble(1),(float)night.getDouble(2)};
+            String[] values=dev.nova.deck.DisplayColorMath.matrixCallArguments(dev.nova.deck.DisplayColorMath.tinted(dev.nova.deck.DisplayColorMath.matrix(brightness,contrast,red,green,blue),tint));
             String[] command=new String[4+values.length];command[0]="service";command[1]="call";command[2]="SurfaceFlinger";command[3]="1015";
             System.arraycopy(values,0,command,4,values.length);run(command);
         }
