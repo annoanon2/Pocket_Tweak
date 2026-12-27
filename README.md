@@ -6,7 +6,7 @@
 
 **[⬇ Download the latest release](https://github.com/annoanon2/Pocket_Tweak/releases/latest)** · Android 13+ · GPL-3.0
 
-[![Add to Obtainium](https://img.shields.io/badge/Add_to-Obtainium-6750A4?style=for-the-badge)](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://app/%7B%22id%22%3A%22dev.nova.deck%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fannoanon2%2FPocket_Tweak%22%2C%22author%22%3A%22annoanon2%22%2C%22name%22%3A%22Pocket_Tweak%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22Pocket_Tweak%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%7D%22%7D)
+<a href="https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://app/%7B%22id%22%3A%22dev.nova.deck%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fannoanon2%2FPocket_Tweak%22%2C%22author%22%3A%22annoanon2%22%2C%22name%22%3A%22Pocket_Tweak%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22Pocket_Tweak%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%7D%22%7D"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="80"></a>
 
 ## Introduction
 
@@ -59,7 +59,7 @@ I collect no data from this app. The APK and the source code are the only things
 
 ## Setup
 
-1. Install the APK from [Releases](https://github.com/annoanon2/Pocket_Tweak/releases/latest), or tap **Add to Obtainium** above to get updates automatically ([Obtainium](https://github.com/ImranR98/Obtainium) needs to be installed).
+1. Install the APK from [Releases](https://github.com/annoanon2/Pocket_Tweak/releases/latest), or tap **Get it on Obtainium** above to get updates automatically ([Obtainium](https://github.com/ImranR98/Obtainium) needs to be installed).
 2. Open Pocket_Tweak, pick the features you want and follow the setup. After pairing, accessibility switches itself on.
 3. If you turn accessibility on by hand and Android blocks it, go to App info → ⋮ → **Allow restricted settings**.
 
