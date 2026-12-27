@@ -11,17 +11,20 @@ final class SavedLayouts {
     private static final String KEY = "savedLayouts";
 
     static final class Layout {
-        final String name, order, hidden, sizes;
+        final String name, order, hidden, sizes, cells;
 
-        Layout(String name, String order, String hidden, String sizes) {
+        Layout(String name, String order, String hidden, String sizes) { this(name, order, hidden, sizes, ""); }
+
+        Layout(String name, String order, String hidden, String sizes, String cells) {
             this.name = name;
             this.order = order == null ? "" : order;
             this.hidden = hidden == null ? "" : hidden;
             this.sizes = sizes == null ? "" : sizes;
+            this.cells = cells == null ? "" : cells;
         }
 
         String[] layout() {
-            return new String[] {order, hidden, sizes};
+            return new String[] {order, hidden, sizes, cells};
         }
     }
 
@@ -39,7 +42,7 @@ final class SavedLayouts {
                 JSONObject item = array.getJSONObject(i);
                 String name = item.optString("name").trim();
                 if (!name.isEmpty())
-                    result.add(new Layout(name, item.optString("order"), item.optString("hidden"), item.optString("sizes")));
+                    result.add(new Layout(name, item.optString("order"), item.optString("hidden"), item.optString("sizes"), item.optString("cells")));
             }
         } catch (Exception broken) {
             // nothing saved yet, or unreadable
@@ -52,7 +55,7 @@ final class SavedLayouts {
         try {
             for (Layout layout : layouts)
                 array.put(new JSONObject().put("name", layout.name).put("order", layout.order)
-                        .put("hidden", layout.hidden).put("sizes", layout.sizes));
+                        .put("hidden", layout.hidden).put("sizes", layout.sizes).put("cells", layout.cells));
         } catch (Exception ignored) {
             // JSON keys are fixed
         }

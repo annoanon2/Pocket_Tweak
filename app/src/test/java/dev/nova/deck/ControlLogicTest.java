@@ -23,7 +23,7 @@ public class ControlLogicTest {
         return new ControlLogic.Task(id,display,pkg,visible,standard);
     }
     @Test public void keepsMainReadableButAllowsExternalBlack() {
-        assertEquals(5,ControlLogic.percent(-10,true));
+        assertEquals(1,ControlLogic.percent(-10,true));
         assertEquals(0,ControlLogic.percent(0,false));
         assertEquals(100,ControlLogic.percent(1000,false));
     }

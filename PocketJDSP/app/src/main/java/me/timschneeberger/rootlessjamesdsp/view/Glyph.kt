@@ -34,6 +34,9 @@ object Glyph {
     const val OFF = 0xFF2E2E2E.toInt()
     const val ACCENT = 0xFFD71921.toInt()
 
+    /** The small indicator lights, in the logo's red. */
+    const val LIGHT = 0xFFFF2A35.toInt()
+
     fun ui(context: Context): Typeface =
         ResourcesCompat.getFont(context, R.font.tomorrow_regular) ?: Typeface.DEFAULT
     fun uiMedium(context: Context): Typeface =
@@ -66,18 +69,64 @@ object Glyph {
      * Draws one glowing capsule. [level] 0..1 fades it from the unlit grey to fully lit with glow,
      * so the leading segment of a bar can be part-lit.
      */
-    fun capsule(canvas: Canvas, rect: RectF, level: Float, paint: Paint, lit: Int = INK, off: Int = OFF) {
+    fun capsule(canvas: Canvas, rect: RectF, level: Float, paint: Paint, lit: Int = INK, off: Int = OFF, halo: Float = 1f) {
         val k = level.coerceIn(0f, 1f)
         val radius = min(rect.width(), rect.height()) / 2f
         paint.style = Paint.Style.FILL
         if (k > 0.02f) {
             val glow = min(rect.width(), rect.height())
-            paint.setShadowLayer(glow * .9f, 0f, 0f, withAlpha(lit, (150 * k).roundToInt()))
+            paint.setShadowLayer(glow * .9f, 0f, 0f, withAlpha(lit, (150 * k * halo).roundToInt()))
         } else
             paint.clearShadowLayer()
         paint.color = blend(off, lit, k)
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.clearShadowLayer()
+    }
+
+    private const val CALM_AFTER_MS = 45_000L
+    private const val SETTLE_MS = 2_500f
+    private const val REST = .6f
+    private const val CALM = .12f
+    @Volatile private var touchedAt = 0L
+    @Volatile private var livelyFrom = -10_000L
+
+    /** Any touch or button in the app: the lights are fully lively again. */
+    fun touched() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - touchedAt > CALM_AFTER_MS) livelyFrom = now
+        touchedAt = now
+    }
+
+    /**
+     * How much the lights move. After a while without a touch the glow settles to a movement too
+     * small for Pocket_Tweak's burn-in protection to notice, so the screensaver can always start.
+     */
+    private fun liveliness(now: Long): Float {
+        val idle = now - touchedAt - CALM_AFTER_MS
+        val calm = idle > 0
+        val x = ((if (calm) idle else now - livelyFrom) / SETTLE_MS).coerceIn(0f, 1f)
+        val t = x * x * (3 - 2 * x)
+        return if (calm) 1 + (CALM - 1) * t else CALM + (1 - CALM) * t
+    }
+
+    /**
+     * A lamp's soft, uneven rise and fall, 0..1: slow waves that never line up, so it doesn't look
+     * like a pulse. [seed] gives every light its own place in time and its own pace. Same as
+     * Pocket_Tweak's lights.
+     */
+    fun flame(time: Long, seed: Int): Float {
+        val mixed = seed * -0x61c8864f
+        val pace = .8 + .4 * ((mixed ushr 24) / 255.0)
+        val t = time / 1000.0 * pace + ((mixed ushr 8) and 0xffff) * .0021
+        val wave = .56 * kotlin.math.sin(t * 1.45) + .30 * kotlin.math.sin(t * 2.53 + 1.3) + .14 * kotlin.math.sin(t * 4.9 + .4)
+        val flame = (.5 + .5 * wave).toFloat()
+        return REST + (flame - REST) * liveliness(time)
+    }
+
+    /** The light itself only dips a little; the halo around it moves more. */
+    fun lamp(canvas: Canvas, rect: RectF, level: Float, paint: Paint, lit: Int, seed: Int) {
+        val flame = flame(android.os.SystemClock.uptimeMillis(), seed)
+        capsule(canvas, rect, level * (.86f + .14f * flame), paint, lit, OFF, .55f + .6f * flame)
     }
 
     /** True when the capsule count and pitch for a bar of [length] with [thickness]. */
@@ -92,7 +141,8 @@ class GlyphStripView @JvmOverloads constructor(context: Context, attrs: Attribut
     private val rect = RectF()
     private var level = 0f
     private var animator: ValueAnimator? = null
-    var colour: Int = Glyph.INK
+    private val next = Runnable { invalidate() }
+    var colour: Int = Glyph.LIGHT
         set(value) { field = value; invalidate() }
 
     fun setLit(lit: Boolean, animate: Boolean = true) {
@@ -104,7 +154,9 @@ class GlyphStripView @JvmOverloads constructor(context: Context, attrs: Attribut
             return
         }
         animator = ValueAnimator.ofFloat(level, target).apply {
-            duration = 180
+            // The switch's white comes on first, then the red fades in like a lamp warming up.
+            startDelay = if (lit) 140 else 0
+            duration = if (lit) 480 else 180
             addUpdateListener { level = it.animatedValue as Float; invalidate() }
             start()
         }
@@ -117,7 +169,10 @@ class GlyphStripView @JvmOverloads constructor(context: Context, attrs: Attribut
         val left = (width - w) / 2f
         val top = (height - h) / 2f
         rect.set(left, top, left + w, top + h)
-        Glyph.capsule(canvas, rect, level, paint, colour)
+        Glyph.lamp(canvas, rect, level, paint, colour, System.identityHashCode(this))
+        // One redraw waiting at a time, however often the fade itself redraws.
+        removeCallbacks(next)
+        if (level > 0.02f && ValueAnimator.areAnimatorsEnabled()) postDelayed(next, 50)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -177,8 +232,84 @@ class GlyphSlider @JvmOverloads constructor(
     }
 }
 
+/** The pill switch of Pocket_Tweak: an empty outline while off, filled with a soft glow and a dark dot while on. */
+class GlowSwitch @JvmOverloads constructor(
+    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = com.google.android.material.R.attr.materialSwitchStyle
+) : com.google.android.material.materialswitch.MaterialSwitch(context, attrs, defStyleAttr) {
+    // Null while the parent constructor runs, which already sets the checked state.
+    private val paint: Paint? = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private var glow = 0f
+    private var animator: ValueAnimator? = null
+
+    override fun setChecked(checked: Boolean) {
+        super.setChecked(checked)
+        if (paint == null) return
+        val target = if (isChecked) 1f else 0f
+        animator?.cancel()
+        if (!isAttachedToWindow || !isLaidOut) {
+            glow = target
+            invalidate()
+            return
+        }
+        animator = ValueAnimator.ofFloat(glow, target).apply {
+            duration = 180
+            addUpdateListener { glow = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        glow = if (isChecked) 1f else 0f
+        // The glow reaches past the switch, so the row around it must not cut it off.
+        var around = parent
+        repeat(2) {
+            (around as? android.view.ViewGroup)?.let { it.clipChildren = false; it.clipToPadding = false }
+            around = around?.parent
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        // Android's own switch stays for its size, touch and label, but only our pill is seen.
+        trackDrawable?.alpha = 0
+        thumbDrawable?.alpha = 0
+        super.onDraw(canvas)
+        val track = trackDrawable?.bounds ?: return
+        val paint = paint ?: return
+        val d = resources.displayMetrics.density
+        val cx = track.exactCenterX()
+        val cy = track.exactCenterY()
+        val strength = if (isEnabled) 1f else .45f
+        val half = 13f * d
+        rect.set(cx - 22f * d, cy - half + d, cx + 22f * d, cy + half - d)
+        paint.clearShadowLayer()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2f * d
+        paint.color = Glyph.withAlpha(Glyph.MUTED, (150 * (1f - glow) * strength).roundToInt())
+        canvas.drawRoundRect(rect, half, half, paint)
+        paint.style = Paint.Style.FILL
+        if (glow > 0.02f) {
+            rect.set(cx - 23f * d, cy - half, cx + 23f * d, cy + half)
+            paint.color = Glyph.withAlpha(Glyph.INK, (255 * glow * strength).roundToInt())
+            if (isEnabled) paint.setShadowLayer(7f * d, 0f, 0f, Glyph.withAlpha(Glyph.INK, (130 * glow).roundToInt()))
+            canvas.drawRoundRect(rect, half, half, paint)
+            paint.clearShadowLayer()
+        }
+        // The dot: grey on the left while off, dark on the right while on.
+        val side = if (layoutDirection == LAYOUT_DIRECTION_RTL) -1f else 1f
+        paint.color = androidx.core.graphics.ColorUtils.blendARGB(Glyph.withAlpha(Glyph.MUTED, (255 * strength).roundToInt()), DOT_ON, glow)
+        canvas.drawCircle(cx + side * (-10.5f + 21f * glow) * d, cy, 8f * d, paint)
+    }
+
+    private companion object {
+        const val DOT_ON = 0xff000000.toInt()
+    }
+}
+
 /** A drawable version of the strip, for places that take a Drawable (tile backgrounds). */
 class GlyphTileDrawable(private val density: Float, var active: Boolean, var strip: Boolean = true) : Drawable() {
+    private val next = Runnable { invalidateSelf() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     override fun draw(canvas: Canvas) {
@@ -198,7 +329,11 @@ class GlyphTileDrawable(private val density: Float, var active: Boolean, var str
         val left = b.left + 12f * density
         val top = b.exactCenterY() - h / 2f
         rect.set(left, top, left + 4f * density, top + h)
-        Glyph.capsule(canvas, rect, if (active) 1f else 0f, paint)
+        Glyph.lamp(canvas, rect, if (active) 1f else 0f, paint, Glyph.LIGHT, System.identityHashCode(this))
+        if (active && ValueAnimator.areAnimatorsEnabled()) {
+            unscheduleSelf(next)
+            scheduleSelf(next, android.os.SystemClock.uptimeMillis() + 50)
+        }
     }
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }

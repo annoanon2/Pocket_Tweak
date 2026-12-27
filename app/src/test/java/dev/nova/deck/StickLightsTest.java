@@ -93,4 +93,10 @@ public class StickLightsTest {
         assertEquals(0xFF800000, LedConfig.scale(0xFFFF0000, .5f));
         assertEquals(0xFF000000, LedConfig.scale(0xFFFFFFFF, 0f));
     }
+
+    @Test public void blackFromTheFirmwareIsNeverTakenOverAsAColour() {
+        assertEquals(0xFFFFFFFF, StickLights.visible(0xFF000000));
+        assertEquals(0xFFFFFFFF, StickLights.visible(0));
+        assertEquals(0xFF0030FF, StickLights.visible(0xFF0030FF));
+    }
 }

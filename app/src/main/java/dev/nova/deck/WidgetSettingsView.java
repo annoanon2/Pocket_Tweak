@@ -38,6 +38,7 @@ final class WidgetSettingsView extends LinearLayout {
                         + "resize them, use Arrange.",
                 12, ControlStyle.MUTED);
         note.setSingleLine(false);
+        note.setTag(SettingsCards.NOTE);
         addView(note, new LayoutParams(-1, -2));
 
         LinearLayout actions = new LinearLayout(context);
@@ -59,6 +60,7 @@ final class WidgetSettingsView extends LinearLayout {
                 host.message("Output changed. Reopen Widgets.");
                 return;
             }
+            controller.clearCells(key);
             controller.updateLayout(key, PortableDefaults.ORDER, PortableDefaults.HIDDEN);
             host.message("Widgets reset to the defaults");
             host.refreshSettingsPage();
@@ -84,6 +86,11 @@ final class WidgetSettingsView extends LinearLayout {
                 UiState.ControlStatus refresh = controller.state.controls.get(entry.id);
                 if (refresh != null && !refresh.available)
                     description = "This screen reports no 120 Hz mode. Shown greyed out if you turn it on.";
+            }
+            String feature = ControlCatalog.feature(entry.id);
+            if (!Features.on(context, feature)) {
+                description = "Off with " + Features.label(feature) + ". Turn it on in Settings.";
+                detected = false;
             }
             row(entry.id, entry.label, description, !hidden.contains(entry.id), detected);
         }
@@ -111,6 +118,7 @@ final class WidgetSettingsView extends LinearLayout {
         label.setAllCaps(true);
         label.setLetterSpacing(.1f);
         label.setPadding(0, dp(14), 0, dp(5));
+        label.setTag(SettingsCards.SECTION);
         addView(label, new LayoutParams(-1, dp(42)));
     }
 
@@ -119,6 +127,10 @@ final class WidgetSettingsView extends LinearLayout {
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(56));
+        row.setTag(SettingsCards.SWITCH);
+        SettingsCards.letGlowOut(row);
+        LampStrip light = new LampStrip(getContext(), title, shown && enabled);
+        row.addView(light, new LayoutParams(dp(LampStrip.COLUMN_DP), dp(48)));
         LinearLayout labels = new LinearLayout(getContext());
         labels.setOrientation(VERTICAL);
         labels.setGravity(Gravity.CENTER_VERTICAL);
@@ -136,12 +148,15 @@ final class WidgetSettingsView extends LinearLayout {
         toggle.setContentDescription(title);
         toggle.setThumbTintList(checkedTint(ControlStyle.INVERSE, ControlStyle.MUTED));
         toggle.setTrackTintList(checkedTint(ControlStyle.INVERSE, ControlStyle.OUTLINE));
+        GlowSwitch.on(toggle, ControlStyle.INVERSE);
         toggle.setMinHeight(dp(48));
         row.addView(toggle, new LayoutParams(-2, dp(48)));
         toggle.setOnCheckedChangeListener((button, checked) -> {
+            light.set(checked);
             if (!setShown(id, checked)) {
                 button.setOnCheckedChangeListener(null);
                 button.setChecked(!checked);
+                light.set(!checked);
                 return;
             }
             if (!checked && ControlCatalog.isApp(id))

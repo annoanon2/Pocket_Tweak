@@ -102,7 +102,7 @@ public final class ProfileStore {
         state.actionColumns=actionColumns(key);
         state.smallControls=small(key);
         state.wideControls=wide(key);
-        state.controlSizes=sizes(key);state.controlGaps=gaps(key);
+        state.controlSizes=sizes(key);state.controlGaps=gaps(key);state.controlCells=cells(key);
         state.pinnedApps.clear();
         state.pinnedApps.addAll(pinned(key));
         String savedFps=fpsScreen(key);
@@ -338,6 +338,9 @@ public final class ProfileStore {
     /** Controls removed on the dashboard that still hold their space (see ControlSizePolicy.GAP_PREFIX). */
     public String gaps(String key){return prefs.getString(layoutStorageKey(key,SharedDashboardLayout.GAPS),"");}
     public void gaps(String key,String value){prefs.edit().putString(layoutStorageKey(key,SharedDashboardLayout.GAPS),value==null?"":value).apply();}
+    /** Exact widget places ({@link WidgetGrid}). */
+    public String cells(String key){return WidgetGrid.normalize(prefs.getString(layoutStorageKey(key,SharedDashboardLayout.CELLS),""));}
+    public void cells(String key,String value){prefs.edit().putString(layoutStorageKey(key,SharedDashboardLayout.CELLS),WidgetGrid.normalize(value)).apply();}
     public String wide(String key){return ControlLogic.cleanHidden(prefs.getString(layoutStorageKey(key,SharedDashboardLayout.WIDE),""));}
     public void wide(String key,String value){prefs.edit().putString(layoutStorageKey(key,SharedDashboardLayout.WIDE),ControlLogic.cleanHidden(value)).apply();}
     public String small(String key){return ControlLogic.cleanHidden(prefs.getString(layoutStorageKey(key,SharedDashboardLayout.SMALL),""));}
@@ -379,6 +382,8 @@ public final class ProfileStore {
             .putString(layoutStorageKey(key,SharedDashboardLayout.WIDE),ControlLogic.cleanHidden(snapshot.wide))
             .putString(layoutStorageKey(key,SharedDashboardLayout.SMALL),ControlLogic.cleanHidden(snapshot.small))
             .putString(layoutStorageKey(key,SharedDashboardLayout.SIZES),ControlSizePolicy.normalizeSizes(snapshot.sizes))
+            .putString(layoutStorageKey(key,SharedDashboardLayout.GAPS),snapshot.gaps)
+            .putString(layoutStorageKey(key,SharedDashboardLayout.CELLS),WidgetGrid.normalize(snapshot.cells))
             .putString(layoutStorageKey(key,SharedDashboardLayout.PINNED),encodeApps(snapshot.copyPinnedApps()))
             .apply();
     }

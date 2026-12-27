@@ -24,10 +24,13 @@ public final class DashboardView extends FrameLayout {
     private final ActionGrid actionGrid;
     private final TextView addControlButton;
     private final TextView profileName, refreshRate, batteryTime, clockTime, emptyState,
-            headerHeading, editHint, undoEditingButton;
+            editHint, undoEditingButton;
+    /** The app's name in the logo's letters; a tap opens the menu. */
+    private final View headerHeading;
+    private final TextView powerFlow;
     private final LinearLayout header, headerTitle, statusCluster;
     private final FrameLayout headerActionSlot;
-    private final ControlIconView brandButton, settingsButton, moveScreenButton;
+    private final ControlIconView settingsButton, moveScreenButton;
     private final LinearLayout brandTray;
     private final TextView doneEditingButton;
     private final BatteryGauge batteryGauge;
@@ -94,6 +97,8 @@ public final class DashboardView extends FrameLayout {
             new IdentityHashMap<>();
     private int actionColumns = 4;
     private boolean pendingRebuild, dragInProgress;
+    /** Y is held while editing: the D-pad moves the widget. */
+    private boolean moveKeyHeld;
     private String editingSection = "", editingKey = "";
     /** Holding A on a widget opens its size sheet (same as holding it with a finger). */
     private boolean heldTileOpened;
@@ -169,30 +174,30 @@ public final class DashboardView extends FrameLayout {
                     if (editing)
                         updateEditHeaderPosition(scrollY);
                 });
-        brandButton = new ControlIconView(context, ControlIcon.DUAL, AQUA, 25);
-        brandButton.setContentDescription("Dashboard menu");
-        brandButton.setTooltipText("Dashboard menu");
-        brandButton.setFocusable(true);
-        brandButton.setClickable(true);
-        brandButton.setBackground(
-                new InsetDrawable(brandBackground(), dp(4), dp(4), dp(4), dp(4)));
-        brandButton.setOnClickListener(v -> {
-            if (!editing)
-                setBrandTrayOpen(!brandTrayOpen);
-        });
-        header.addView(brandButton, lp(40, 44));
         headerTitle = row();
         headerTitle.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -1, 1);
         titleParams.leftMargin = dp(4);
         header.addView(headerTitle, titleParams);
-        headerHeading = text(ControlStyle.ascii() ? "> " + APP_NAME.toLowerCase(Locale.ROOT) + "_"
-                : APP_NAME, 19, TEXT, true);
-        headerHeading.setTypeface(dot(context));
-        headerHeading.setAllCaps(true);
-        if (ControlStyle.palette().hasRainbow() && !ControlStyle.ascii())
-            headerHeading.setText(rainbowWord(APP_NAME.toUpperCase(Locale.ROOT)));
-        headerHeading.setLetterSpacing(.02f);
+        boolean words = ControlStyle.ascii() || ControlStyle.palette().hasRainbow();
+        if (words) {
+            TextView name = text(ControlStyle.ascii() ? "> " + APP_NAME.toLowerCase(Locale.ROOT) + "_"
+                    : APP_NAME, 19, TEXT, true);
+            name.setTypeface(dot(context));
+            name.setAllCaps(true);
+            if (!ControlStyle.ascii())
+                name.setText(rainbowWord(APP_NAME.toUpperCase(Locale.ROOT)));
+            name.setLetterSpacing(.02f);
+            headerHeading = name;
+        } else
+            headerHeading = new LogoWord(context);
+        headerHeading.setTooltipText("Dashboard menu");
+        headerHeading.setFocusable(true);
+        headerHeading.setClickable(true);
+        headerHeading.setOnClickListener(v -> {
+            if (!editing)
+                setBrandTrayOpen(!brandTrayOpen);
+        });
         headerTitle.addView(headerHeading, lp(-2, 44));
         profileName = text("New output", 9, MUTED, false);
         profileName.setAllCaps(true);
@@ -201,7 +206,10 @@ public final class DashboardView extends FrameLayout {
         profileName.setFocusable(false);
         profileName.setClickable(false);
         headerTitle.addView(profileName, new LinearLayout.LayoutParams(0, dp(44), 1));
-        editHint = text("Tap left/right side for width, bottom edge for height\nHold and drag to move", 11,
+        // Shown whole or not at all.
+        profileName.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.setAlpha(r - l < profileName.getPaddingLeft() + android.text.Layout.getDesiredWidth(
+                profileName.getText().toString().toUpperCase(Locale.ROOT), profileName.getPaint()) ? 0 : 1));
+        editHint = text("", 11,
                 MUTED, true);
         editHint.setSingleLine(false);
         editHint.setMaxLines(2);
@@ -238,8 +246,9 @@ public final class DashboardView extends FrameLayout {
                 actions.control("move_dashboard");
         });
         LinearLayout.LayoutParams moveParams = lp(44, 44);
-        moveParams.leftMargin = dp(6);
-        header.addView(moveScreenButton, moveParams);
+        header.addView(moveScreenButton, 0, moveParams);
+        editButton = headerButton(ControlIcon.EDIT, "Move and resize widgets", v -> beginEditing());
+        addButton = headerButton(ControlIcon.ADD, "Add widgets", v -> actions.addWidgets());
         header.addView(settingsButton, settingsParams);
         refreshRate = dotText("— Hz", 13, TEXT);
         refreshRate.setGravity(Gravity.CENTER);
@@ -269,6 +278,13 @@ public final class DashboardView extends FrameLayout {
         batteryTime.setSingleLine(true);
         batteryTime.setEllipsize(TextUtils.TruncateAt.END);
         batteryGroup.addView(batteryTime, lp(54, 32));
+        // Charger watts, then battery watts.
+        powerFlow = dotText("", 11, TEXT);
+        powerFlow.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        powerFlow.setSingleLine(true);
+        powerFlow.setIncludeFontPadding(false);
+        powerFlow.setVisibility(GONE);
+        batteryGroup.addView(powerFlow, lp(-2, 32));
         clockTime = dotText("", 13, TEXT);
         clockTime.setGravity(Gravity.CENTER);
         clockTime.setSingleLine(true);
@@ -302,6 +318,9 @@ public final class DashboardView extends FrameLayout {
         LinearLayout.LayoutParams bankParams = lp(-1, -2);
         bankParams.topMargin = dp(4);
         content.addView(banks, bankParams);
+        // The handles of a widget at the edge reach a little past the grid.
+        content.setClipChildren(false);
+        content.setClipToPadding(false);
         brightnessBank = column();
         brightnessBank.setBackground(round(SURFACE, 26, 0));
         audioBank = column();
@@ -311,13 +330,13 @@ public final class DashboardView extends FrameLayout {
         audioParams.leftMargin = dp(8);
         banks.addView(audioBank, audioParams);
         faders.put("both",
-                new ControlSlider(context, sliderInteraction, "Both", "screens", BOTH_FILL, 5,
+                new ControlSlider(context, sliderInteraction, "Both", "screens", BOTH_FILL, 1,
                         actions::setBoth, actions::previewBoth));
         faders.put("upper",
                 new ControlSlider(context, sliderInteraction, "External", "screen", SLIDER_FILL, 0,
                         actions::setUpper));
         faders.put("main",
-                new ControlSlider(context, sliderInteraction, "Main", "screen", SLIDER_FILL, 5,
+                new ControlSlider(context, sliderInteraction, "Main", "screen", SLIDER_FILL, 1,
                         actions::setMain, actions::previewMain));
         faders.put("audio_upper",
                 new ControlSlider(context, sliderInteraction, "External", "audio", SLIDER_FILL, 0,
@@ -328,6 +347,8 @@ public final class DashboardView extends FrameLayout {
         faders.put("volume",
                 new ControlSlider(context, sliderInteraction, "Master", "volume", MASTER_FILL, 0,
                         actions::setVolume));
+        faders.get("main").setFine(actions::stepMain);
+        faders.get("both").setFine(actions::stepBoth);
         // Super EU: every slider lights up in the next of the four button colours.
         int fader = 0;
         for (ControlSlider slider : faders.values())
@@ -460,13 +481,19 @@ public final class DashboardView extends FrameLayout {
     private boolean containsScreenPoint(View view, float rawX, float rawY) {
         if (view == null || view.getVisibility() != VISIBLE || !view.isShown())
             return false;
-        int[] location = new int[2];
-        view.getLocationOnScreen(location);
-        return rawX >= location[0] && rawX < location[0] + view.getWidth() && rawY >= location[1]
-                && rawY < location[1] + view.getHeight();
+        // A turned view (the move arrow) reports its turned corner, so place its real outline from there.
+        int[] corner = new int[2];
+        view.getLocationOnScreen(corner);
+        RectF area = new RectF(0, 0, view.getWidth(), view.getHeight());
+        float[] origin = {0, 0};
+        view.getMatrix().mapRect(area);
+        view.getMatrix().mapPoints(origin);
+        area.offset(corner[0] - origin[0], corner[1] - origin[1]);
+        return rawX >= area.left && rawX < area.right && rawY >= area.top && rawY < area.bottom;
     }
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        LampGlow.calm(false, SystemClock.uptimeMillis());
         if (brandTrayDismissGesture) {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
@@ -475,14 +502,26 @@ public final class DashboardView extends FrameLayout {
         }
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN && brandTrayOpen
                 && !containsScreenPoint(brandTray, event.getRawX(), event.getRawY())
-                && !containsScreenPoint(brandButton, event.getRawX(), event.getRawY())) {
+                && !containsScreenPoint(headerHeading, event.getRawX(), event.getRawY())) {
             setBrandTrayOpen(false);
             brandTrayDismissGesture = true;
             return true;
         }
         prepareTapActivation(event);
-        return super.dispatchTouchEvent(event);
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            tapX = event.getRawX();
+            tapY = event.getRawY();
+        }
+        boolean used = super.dispatchTouchEvent(event);
+        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        long down = event.getDownTime();
+        if (event.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(event.getRawX() - tapX) < slop && Math.abs(event.getRawY() - tapY) < slop
+                && event.getEventTime() - down < ViewConfiguration.getLongPressTimeout())
+            post(() -> Haptics.tap(this, down));
+        return used;
     }
+    private float tapX, tapY;
+    private final DashboardInputPolicy.Directions directions = new DashboardInputPolicy.Directions();
 
     /*
      * One tap activates a control even while controller navigation is on. Controller navigation
@@ -555,6 +594,9 @@ public final class DashboardView extends FrameLayout {
         renderedExternalConnected = next.externalConnected;
         if (outputChanged)
             editHistory.clear();
+        boolean soundBack = state != null && state.volumeMuted && !next.volumeMuted && next.volume > 0,
+                mainBack = state != null && state.mainAudioMuted && !next.mainAudioMuted && next.mainAudio > 0,
+                upperBack = state != null && state.upperAudioMuted && !next.upperAudioMuted && next.upperAudio > 0;
         state = next;
         updateAddControlVisibility();
         if (editing && editingKey.equals(next.layoutKey)) {
@@ -597,7 +639,13 @@ public final class DashboardView extends FrameLayout {
         batteryTime.setText(batteryText);
         batteryTime.setContentDescription(batteryDescription);
         batteryTime.setTooltipText(batteryDescription);
-        batteryTime.setVisibility(next.showBatteryTime ? VISIBLE : GONE);
+        // Charging has no runtime estimate: leave the space to the power readout then.
+        boolean showPower = next.showHeaderPower && finite(next.batteryFlowW);
+        batteryTime.setVisibility(next.showBatteryTime && (estimating || !showPower) ? VISIBLE : GONE);
+        String input = PowerNodes.inputLabel(next.inputW), flow = PowerNodes.batteryLabel(next.batteryFlowW);
+        powerFlow.setVisibility(showPower ? VISIBLE : GONE);
+        powerFlow.setText(input.isEmpty() ? flow : input + "  " + flow);
+        powerFlow.setContentDescription((input.isEmpty() ? "" : "Charger " + input.substring(3) + ", ") + "battery " + flow.replace("Bat ", ""));
         refreshRate.setVisibility(next.showHeaderHz ? VISIBLE : GONE);
         wifiIndicator.update(next.wifiConnected);
         wifiIndicator.setVisibility(next.showHeaderWifi ? VISIBLE : GONE);
@@ -605,6 +653,7 @@ public final class DashboardView extends FrameLayout {
         clockTime.setVisibility(next.showHeaderClock ? VISIBLE : GONE);
         statusCluster.setVisibility(editing ? GONE : VISIBLE);
         settingsButton.setVisibility(editing ? GONE : VISIBLE);
+        showWidgetButtons(!editing);
         moveScreenButton.setVisibility(editing || !next.externalConnected ? GONE : VISIBLE);
         moveScreenButton.setRotation(next.showDuoDashOnExternal ? 180f : 0f);
         moveScreenButton.setContentDescription(next.showDuoDashOnExternal
@@ -615,15 +664,20 @@ public final class DashboardView extends FrameLayout {
                                                 : next.batteryFull ? ". Full"
                                                                    : ""));
         faders.get("main").setValue(next.main);
+        faders.get("main").setExact(next.exactMain());
         faders.get("upper").setValue(next.upper);
         // Both keeps its own position: moving one screen never drags it along, and moving
         // Both sets every screen (the single-screen sliders follow through their own values).
         int bothValue = next.both >= 0 ? next.both : next.main;
         faders.get("both").setValue(bothValue);
+        faders.get("both").setExact(bothValue == next.main ? next.exactMain() : -1);
         faders.get("both").setMixedValues(bothValue, bothValue);
         faders.get("volume").setValue(next.volume);
         faders.get("audio_main").setValue(next.mainAudio);
         faders.get("audio_upper").setValue(next.upperAudio);
+        if (soundBack) faders.get("volume").surge();
+        if (mainBack) faders.get("audio_main").surge();
+        if (upperBack) faders.get("audio_upper").surge();
         faders.get("audio_main").setContextLabel(nonempty(next.mainApp, "Main app"));
         faders.get("audio_upper").setContextLabel(nonempty(next.upperApp, "External app"));
         boolean external = next.bridgeReady && next.externalConnected;
@@ -658,6 +712,7 @@ public final class DashboardView extends FrameLayout {
                         next.bridgeReady ? nonempty(next.upperAudioReason,
                                                    "No active audio on the external screen")
                                          : "Reconnect system controls to adjust app audio");
+        for (VolumeButton button : volumeButtons) button.update();
         audioMuteButtons.get("volume").update(next.volumeMuted || next.volume == 0, true, "");
         audioMuteButtons.get("audio_main")
                 .update(next.mainAudioMuted || next.mainAudio == 0,
@@ -804,6 +859,7 @@ public final class DashboardView extends FrameLayout {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        LampGlow.calm(false, SystemClock.uptimeMillis());
         int keyCode = event.getKeyCode();
         // Keys can also arrive straight from the window (when the accessibility key filter is not
         // delivering them). The first D-pad or A press turns controller navigation on either way.
@@ -812,7 +868,9 @@ public final class DashboardView extends FrameLayout {
             enableControllerNavigation(true);
         // The right stick that closes the dashboard must not also press the focused tile.
         if (DashboardInputPolicy.strayButton(keyCode)
-                || controllerNavigation && DashboardInputPolicy.fallback(event))
+                || controllerNavigation && DashboardInputPolicy.fallback(event) && !DashboardInputPolicy.direction(event))
+            return true;
+        if (DashboardInputPolicy.navigationKey(keyCode) && directions.repeats(event))
             return true;
         if (controllerNavigation) {
             int direction = keyCode == KeyEvent.KEYCODE_DPAD_UP ? FOCUS_UP
@@ -828,6 +886,16 @@ public final class DashboardView extends FrameLayout {
                         sliderAdjustedWhileHeld = true;
                     return true;
                 }
+                if (editing && focused instanceof ActionTile && (moveKeyHeld || !controllerActivationKeys.isEmpty())) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        if (!controllerActivationKeys.isEmpty())
+                            sliderAdjustedWhileHeld = true;
+                        int dx = direction == FOCUS_LEFT ? -1 : direction == FOCUS_RIGHT ? 1 : 0;
+                        int dy = direction == FOCUS_UP ? -1 : direction == FOCUS_DOWN ? 1 : 0;
+                        actionGrid.nudge(((ActionTile) focused).id, moveKeyHeld, dx, dy);
+                    }
+                    return true;
+                }
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     if (!hasControllerFocus())
                         focusControllerTarget();
@@ -841,6 +909,8 @@ public final class DashboardView extends FrameLayout {
                     if (isControllerTarget(next) && next != focused && next.requestFocus()) {
                         UiSounds.navigate(getContext());
                         Haptics.navigate(next);
+                        if (editing && next instanceof ActionTile)
+                            actionGrid.select(((ActionTile) next).id);
                     }
                 }
                 return true;
@@ -875,6 +945,17 @@ public final class DashboardView extends FrameLayout {
         if (controllerNavigation
                 && (keyCode == KeyEvent.KEYCODE_BUTTON_Y || keyCode == KeyEvent.KEYCODE_BUTTON_X)) {
             View focused = findFocus();
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_Y)
+                moveKeyHeld = editing && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (editing) {
+                if (keyCode == KeyEvent.KEYCODE_BUTTON_X && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
+                        && focused instanceof ActionTile) {
+                    UiSounds.click(getContext());
+                    removeWidget(((ActionTile) focused).id);
+                    focusControllerTarget();
+                }
+                return true;
+            }
             // On the media player: X = previous, Y = next.
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled() && !editing
                     && focused instanceof ActionTile && HomeWidgets.PLAYER.equals(((ActionTile) focused).id)) {
@@ -1021,6 +1102,8 @@ public final class DashboardView extends FrameLayout {
                                           .append('|')
                                           .append(value.controlGaps)
                                           .append('|')
+                                          .append(value.controlCells)
+                                          .append('|')
                                           .append(horizontal)
                                           .append('|')
                                           .append(compact)
@@ -1049,6 +1132,16 @@ public final class DashboardView extends FrameLayout {
         List<String> order = ordered(value);
         int brightnessCount = buildBank(brightnessBank, filter(order, BRIGHTNESS), hidden);
         int audioCount = buildBank(audioBank, filter(order, AUDIO), hidden);
+        boolean volumeTile = horizontal && audioCount == 1 && faders.get("volume").getVisibility() == VISIBLE;
+        volumeButtons.clear();
+        for (String id : AUDIO) faders.get(id).setSideButton(true);
+        if (volumeTile)
+            addVolumeButtons(brightnessCount);
+        else if (horizontal && brightnessCount > 0 && audioCount > 0) {
+            // The side with fewer sliders is as tall as the other: its sliders grow instead of leaving gaps.
+            if (brightnessCount < audioCount) stretchBank(brightnessBank, brightnessCount, audioCount);
+            else if (audioCount < brightnessCount) stretchBank(audioBank, audioCount, brightnessCount);
+        }
         banks.setVisibility(brightnessCount + audioCount > 0 ? VISIBLE : GONE);
         LinearLayout.LayoutParams audioParams =
                 (LinearLayout.LayoutParams) audioBank.getLayoutParams();
@@ -1140,6 +1233,137 @@ public final class DashboardView extends FrameLayout {
                 empty ? "Add control" : "Choose dashboard controls in Settings");
         emptyState.setVisibility(empty ? VISIBLE : GONE);
         Fonts.apply(this);
+    }
+
+    /**
+     * Master volume by itself comes with mute, output and mixer. Beside two or three brightness
+     * sliders the tile is tall: thick bars with the three buttons below. Beside one slider it is a
+     * single row, and the same buttons are small icons at its end.
+     */
+    private void addVolumeButtons(int rows) {
+        ControlSlider slider = faders.get("volume");
+        FrameLayout wrapper = (FrameLayout) slider.getParent();
+        wrapper.removeView(audioMuteButtons.get("volume"));
+        boolean large = rows > 1;
+        for (String action : new String[] {"mute", "audio_output", "mixer"})
+            volumeButtons.add(new VolumeButton(getContext(), action, large));
+        if (!large) {
+            slider.setSideRoom(SMALL_VOLUME_BUTTON * 3 + 4);
+            for (int i = 0; i < volumeButtons.size(); i++) {
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(SMALL_VOLUME_BUTTON), dp(44), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                params.rightMargin = dp(SMALL_VOLUME_BUTTON * (2 - i) + 4);
+                wrapper.addView(volumeButtons.get(i), params);
+            }
+        } else {
+            slider.setSideRoom(0);
+            int total = rows * dp(54) + (rows - 1) * dp(1), top = rows > 2 ? dp(80) : dp(54);
+            wrapper.getLayoutParams().height = top;
+            LinearLayout row = row();
+            row.setPadding(dp(8), 0, dp(8), dp(4));
+            for (VolumeButton button : volumeButtons) {
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
+                if (row.getChildCount() > 0) params.leftMargin = dp(6);
+                row.addView(button, params);
+            }
+            audioBank.addView(row, new LinearLayout.LayoutParams(-1, total - top));
+        }
+        for (VolumeButton button : volumeButtons) {
+            button.setVisibility(editing ? INVISIBLE : VISIBLE);
+            button.update();
+        }
+    }
+
+    private static final int SMALL_VOLUME_BUTTON = 36;
+    private final List<VolumeButton> volumeButtons = new ArrayList<>();
+
+    /** Mute, output or mixer on the volume tile: a labelled tile in the tall version, an icon in the small one. */
+    private final class VolumeButton extends View {
+        private final String action;
+        private final boolean large;
+        private final Drawable symbol;
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private String title = "", detail = "";
+        private boolean on, known;
+        private long switchedAt;
+
+        VolumeButton(Context context, String action, boolean large) {
+            super(context);
+            this.action = action;
+            this.large = large;
+            symbol = action.equals("mixer") ? HomeWidgets.icon(context, HomeWidgets.MIXER)
+                    : icon(action.equals("mute") ? ControlIcon.VOLUME : ControlIcon.AUDIO_OUTPUT, MUTED, 16);
+            setFocusable(true);
+            setClickable(true);
+            setOnClickListener(v -> {
+                if (editing) {
+                    finishMove();
+                    return;
+                }
+                Haptics.click(this);
+                if (action.equals("mute")) actions.toggleAudioMute("volume");
+                else actions.control(action);
+            });
+        }
+
+        void update() {
+            boolean mute = action.equals("mute"), nextOn = mute && (state.volumeMuted || state.volume == 0);
+            String nextTitle = mute ? "Mute" : action.equals("mixer") ? "Mixer" : "Output";
+            String nextDetail = mute ? (nextOn ? "On" : "Off") : action.equals("mixer") ? "Per app" : AudioOutputs.name(getContext());
+            if (known && nextOn == on && nextDetail.equals(detail)) return;
+            switchedAt = known && nextOn != on ? SystemClock.uptimeMillis() : 0;
+            known = true;
+            on = nextOn;
+            title = nextTitle;
+            detail = nextDetail;
+            setContentDescription(mute ? (on ? "Unmute" : "Mute") + " master volume" : action.equals("mixer") ? "Volume mixer" : "Audio output: " + detail);
+            setTooltipText(getContentDescription());
+            if (large)
+                setBackground(ripple(GlyphTile.active()
+                        ? new GlyphTile(getResources().getDisplayMetrics().density, on, true, ControlStyle.LIGHT, switchedAt, action.hashCode())
+                        : round(on ? INVERSE : ControlStyle.ELEVATED, 16, 0), TEXT));
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!large) {
+                Drawable shown = action.equals("mute") && on ? icon(ControlIcon.MUTED_VOLUME, RED_TEXT, 16) : symbol;
+                int size = dp(action.equals("mixer") ? 18 : 16), left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;
+                shown.setBounds(left, top, left + size, top + size);
+                // The mixer's picture is made for large tiles; here it is as quiet as its neighbours.
+                int layer = action.equals("mixer") ? canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 150) : canvas.save();
+                shown.draw(canvas);
+                canvas.restoreToCount(layer);
+                return;
+            }
+            boolean plain = !GlyphTile.active(), two = getHeight() >= dp(56);
+            float x = plain ? dp(14) : GlyphTile.contentInset(getResources().getDisplayMetrics().density), middle = getHeight() / 2f, room = getWidth() - x - dp(6);
+            ink.setTypeface(MEDIUM);
+            ink.setTextSize(dp(13) * ControlStyle.FONT_SCALE);
+            ink.setColor(plain && on ? ControlStyle.ON_INVERSE : TEXT);
+            canvas.drawText(TextUtils.ellipsize(title, new android.text.TextPaint(ink), room, TextUtils.TruncateAt.END).toString(), x, middle + (two ? -dp(2) : dp(5)), ink);
+            if (!two) return;
+            ink.setTypeface(REGULAR);
+            ink.setTextSize(dp(11) * ControlStyle.FONT_SCALE);
+            ink.setColor(plain && on ? ControlStyle.ON_INVERSE_MUTED : MUTED);
+            canvas.drawText(TextUtils.ellipsize(detail, new android.text.TextPaint(ink), room, TextUtils.TruncateAt.END).toString(), x, middle + dp(14), ink);
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.Button");
+        }
+    }
+
+    private void stretchBank(LinearLayout bank, int count, int rows) {
+        int lines = (rows - 1) - (count - 1), height = (rows * dp(54) + lines * dp(1)) / count;
+        for (int i = 0; i < bank.getChildCount(); i += 2) {
+            View slider = bank.getChildAt(i);
+            slider.getLayoutParams().height = height;
+            slider.requestLayout();
+        }
     }
 
     private int buildBank(LinearLayout bank, List<String> order, Set<String> hidden) {
@@ -1383,12 +1607,25 @@ public final class DashboardView extends FrameLayout {
     }
 
     /** Hold a widget outside editing: open resizing (edit mode) on that widget's section. */
+    static final long HOLD_ON_MS = 2000;
+    private String editAfterSheet = "";
+    private final Runnable holdOnToEdit = this::editAfterHoldingOn;
+    private void editAfterHoldingOn() {
+        String id = editAfterSheet;
+        editAfterSheet = "";
+        if (id.isEmpty() || editing || !actionGrid.touching)
+            return;
+        actions.closeSheet();
+        holdToResize(id);
+    }
     private boolean holdToResize(String id) {
         if (editing || state == null || section(id).isEmpty())
             return false;
         Haptics.longPress(this);
         debugInteraction("hold-resize", id);
         startMove(id, state.layoutKey);
+        if (editing)
+            countHoldEdit();
         return editing;
     }
     void startMove(String id, String stableKey) {
@@ -1396,6 +1633,40 @@ public final class DashboardView extends FrameLayout {
         if (section.isEmpty())
             return;
         enterEditMode(section, stableKey);
+        actionGrid.pickUp(id);
+    }
+    private final ControlIconView editButton, addButton;
+    private ControlIconView headerButton(ControlIcon icon, String name, OnClickListener click) {
+        ControlIconView button = new ControlIconView(getContext(), icon, TEXT, 20);
+        button.setContentDescription(name);
+        button.setTooltipText(name);
+        button.setFocusable(true);
+        button.setClickable(true);
+        button.setBackground(ripple(round(SURFACE, 28, 0), TEXT));
+        button.setOnClickListener(v -> {
+            if (!editing)
+                click.onClick(v);
+        });
+        LinearLayout.LayoutParams params = lp(44, 44);
+        params.leftMargin = dp(6);
+        header.addView(button, params);
+        return button;
+    }
+    /** The pencil goes once someone has found the shortcut: holding a widget three times. */
+    static final String EDIT_BUTTON = "editButton", HOLD_EDITS = "holdEdits";
+    static boolean editButtonShown(Context context) {
+        return context.getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean(EDIT_BUTTON, true);
+    }
+    private void showWidgetButtons(boolean show) {
+        addButton.setVisibility(show ? VISIBLE : GONE);
+        editButton.setVisibility(show && editButtonShown(getContext()) ? VISIBLE : GONE);
+    }
+    private void countHoldEdit() {
+        android.content.SharedPreferences ui = getContext().getSharedPreferences("ui", Context.MODE_PRIVATE);
+        int count = ui.getInt(HOLD_EDITS, 0) + 1;
+        ui.edit().putInt(HOLD_EDITS, count).apply();
+        if (count == 3)
+            ui.edit().putBoolean(EDIT_BUTTON, false).apply();
     }
     public void beginEditing() {
         enterEditMode("actions", state.layoutKey);
@@ -1409,6 +1680,7 @@ public final class DashboardView extends FrameLayout {
         headerHeading.setVisibility(GONE);
         profileName.setVisibility(GONE);
         editHint.setVisibility(VISIBLE);
+        updateEditHint();
         undoEditingButton.setVisibility(VISIBLE);
         updateUndoButton();
         updateEditHeaderPosition(scroll.getScrollY());
@@ -1422,6 +1694,7 @@ public final class DashboardView extends FrameLayout {
         doneEditingButton.setVisibility(VISIBLE);
         statusCluster.setVisibility(GONE);
         settingsButton.setVisibility(GONE);
+        showWidgetButtons(false);
         moveScreenButton.setVisibility(GONE);
         LinearLayout.LayoutParams actionParams =
                 (LinearLayout.LayoutParams) headerActionSlot.getLayoutParams();
@@ -1429,6 +1702,13 @@ public final class DashboardView extends FrameLayout {
         headerActionSlot.setLayoutParams(actionParams);
         updateMetricValues(state, state.refreshHz);
         applyEditingDecorations();
+        View focused = findFocus();
+        actionGrid.select(focused instanceof ActionTile ? idOf(focused) : tiles.isEmpty() ? "" : tiles.keySet().iterator().next());
+    }
+    private void updateEditHint() {
+        editHint.setText(controllerNavigation
+                ? "Hold A + D-pad: size · hold Y + D-pad: move\nX removes · B is done"
+                : "Drag a handle to resize, hold and drag to move\nTap another widget to select it");
     }
     private void updateUndoButton() {
         boolean canUndo = editing && editHistory.canUndo();
@@ -1476,22 +1756,18 @@ public final class DashboardView extends FrameLayout {
             String item = idOf(view);
             if (item.isEmpty() || view.getParent() == null || view.getVisibility() == GONE)
                 continue;
-            view.setForeground(new ControlEditDecoration(getContext(),
-                    view instanceof ActionTile && ControlLogic.action(item)));
+            view.setForeground(new ControlEditDecoration(getContext(), !(view instanceof ActionTile)));
             view.setContentDescription("Edit mode. " + labelFor(item) + ". "
                     + (view instanceof ActionTile
-                                    ? "Tap left side to shrink or right side to grow. "
-                                    : "")
-                    + "Hold to move. Remove with the top-right badge. Done to finish.");
+                                    ? "Hold A and use the D-pad to resize, hold Y to move. X removes. "
+                                    : "Hold to move. Remove with the top-right badge. ")
+                    + "Done to finish.");
             if (view instanceof ControlSlider)
                 ((ControlSlider) view).invalidate();
             else {
                 boolean[] captured = {false};
-                if (view instanceof ActionTile)
-                    view.setOnTouchListener((target, event)
-                                                    -> actionTileEditTouch((ActionTile) target,
-                                                            item, event, captured));
-                else
+                // Widgets in the grid are handled by the grid itself, handles and all.
+                if (!(view instanceof ActionTile))
                     view.setOnTouchListener(
                             (target, event) -> badgeTouch(target, item, event, captured));
             }
@@ -1552,6 +1828,7 @@ public final class DashboardView extends FrameLayout {
         }
         for (BlackButton button : blackButtons.values()) button.setVisibility(GONE);
         for (AudioMuteButton button : audioMuteButtons.values()) button.setVisibility(GONE);
+        for (VolumeButton button : volumeButtons) button.setVisibility(INVISIBLE);
     }
     private void hideRemoved(View view) {
         View target = view;
@@ -1624,8 +1901,6 @@ public final class DashboardView extends FrameLayout {
             boolean remove = ControlLogic.shouldRemoveBadge(captured[0], hit);
             captured[0] = false;
             if (remove) {
-                if (view instanceof ActionTile)
-                    actions.leaveGap(editingKey, id);
                 actions.removeControl(editingKey, id);
                 hideRemoved(view);
                 refreshEditingLayout(state);
@@ -1638,84 +1913,16 @@ public final class DashboardView extends FrameLayout {
         }
         return true;
     }
-    private boolean actionTileEditTouch(
-            ActionTile tile, String id, MotionEvent event, boolean[] captured) {
-        int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            tile.resizeDirectionPending = false;
-            tile.touchDownX = event.getX();
-            tile.touchDownY = event.getY();
-            tile.touchMoved = false;
-            tile.longPressTriggered = false;
-            return badgeTouch(tile, id, event, captured);
-        }
-        if (captured[0])
-            return badgeTouch(tile, id, event, captured);
-        if (action == MotionEvent.ACTION_MOVE) {
-            float slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
-            if (Math.abs(event.getX() - tile.touchDownX) > slop
-                    || Math.abs(event.getY() - tile.touchDownY) > slop) {
-                tile.touchMoved = true;
-                tile.resizeDirectionPending = false;
-            }
-            return false;
-        }
-        if (action == MotionEvent.ACTION_UP) {
-            boolean tap = editing && !tile.touchMoved && !tile.longPressTriggered
-                    && event.getX() >= 0 && event.getX() < tile.getWidth() && event.getY() >= 0
-                    && event.getY() < tile.getHeight();
-            if (tap && ControlLogic.action(id)) {
-                // The bottom edge (where the grip is) makes the tile taller; the top edge of a
-                // tall tile makes it shorter.
-                float y = event.getY(), h = tile.getHeight(), x = event.getX(), w = tile.getWidth();
-                boolean middle = x > w * .25f && x < w * .75f;
-                int rows = ControlSizePolicy.explicitHeight(id, state.controlSizes);
-                Boolean taller = middle && y > h - Math.max(dp(16), h * .2f) ? Boolean.TRUE
-                        : middle && rows > 1 && y < Math.max(dp(16), h * .2f) ? Boolean.FALSE : null;
-                if (taller != null) {
-                    tile.cancelLongPress();
-                    tile.setPressed(false);
-                    tile.longPressTriggered = false;
-                    resizeHeight(id, taller);
-                    return true;
-                }
-            }
-            if (tap) {
-                tile.resizeGrow = ControlSizePolicy.tapGrows(id, event.getX(), tile.getWidth(),
-                        state.smallControls, state.wideControls, state.controlSizes,
-                        state.actionColumns);
-                tile.resizeDirectionPending = true;
-                tile.cancelLongPress();
-                tile.setPressed(false);
-                tile.performClick();
-                tile.resizeDirectionPending = false;
-                tile.longPressTriggered = false;
-                return true;
-            }
-            tile.resizeDirectionPending = false;
-            tile.longPressTriggered = false;
-            tile.cancelLongPress();
-            tile.setPressed(false);
-            return true;
-        }
-        if (action == MotionEvent.ACTION_CANCEL) {
-            tile.resizeDirectionPending = false;
-            tile.touchMoved = true;
-            tile.longPressTriggered = false;
-            return false;
-        }
-        return false;
-    }
-    /** Taller or shorter; growing taller first takes back any kept space directly above. */
-    private void resizeHeight(String id, boolean taller) {
-        if (!editing)
+    /** The badge on a widget, or X on a controller. */
+    private void removeWidget(String id) {
+        View view = tiles.get(id);
+        if (view == null)
             return;
-        if (taller)
-            for (String gap : GapPolicy.gapsAbove(actionGrid.lastPlacements, id))
-                actions.clearGap(editingKey, gap);
-        if (!actions.resizeControlHeight(editingKey, id, taller))
-            return;
-        Haptics.click(this);
+        // In a layout that still flows in order an empty space keeps the others where they are.
+        if (state.controlCells.isEmpty())
+            actions.leaveGap(editingKey, id);
+        actions.removeControl(editingKey, id);
+        hideRemoved(view);
         refreshEditingLayout(state);
     }
     /** Empty space a removed control left behind; in edit mode, tap it to close it up. */
@@ -1766,6 +1973,8 @@ public final class DashboardView extends FrameLayout {
         if (!editing)
             return;
         editing = false;
+        moveKeyHeld = false;
+        actionGrid.finish();
         editHistory.clear();
         debugInteraction("edit", "exited");
         dragInProgress = false;
@@ -1778,6 +1987,7 @@ public final class DashboardView extends FrameLayout {
         profileName.setVisibility(VISIBLE);
         statusCluster.setVisibility(VISIBLE);
         settingsButton.setVisibility(VISIBLE);
+        showWidgetButtons(true);
         moveScreenButton.setVisibility(state != null && state.externalConnected ? VISIBLE : GONE);
         updateEditHeaderPosition(0);
         LinearLayout.LayoutParams actionParams =
@@ -1797,9 +2007,8 @@ public final class DashboardView extends FrameLayout {
         }
         for (BlackButton button : blackButtons.values()) button.setVisibility(VISIBLE);
         for (AudioMuteButton button : audioMuteButtons.values()) button.setVisibility(VISIBLE);
+        for (VolumeButton button : volumeButtons) button.setVisibility(VISIBLE);
         for (ActionTile tile : tiles.values()) {
-            tile.resizeDirectionPending = false;
-            tile.resizeGrow = true;
             tile.touchMoved = false;
             tile.longPressTriggered = false;
             tile.lastDescription = "";
@@ -1940,7 +2149,7 @@ public final class DashboardView extends FrameLayout {
     private boolean privileged(String id) {
         return Arrays
                 .asList("wifi", "bluetooth", "rotation", "dnd", "fan", "performance",
-                        "refresh_mode", RefreshTogglePolicy.CONTROL_ID, "charging",
+                        "refresh_mode", RefreshTogglePolicy.CONTROL_ID,
                         "controller_style", "trigger_mode",
                         "charge_limit", "led", "keep_awake", "force_landscape", "game_assistant",
                         "airplane", "battery_saver", "night", "dark", "inversion", "location",
@@ -1984,6 +2193,12 @@ public final class DashboardView extends FrameLayout {
         return button;
     }
 
+    /** For a picture of the dashboard, which is never on screen: the tiles size their contents now instead of on the next frame. */
+    static void settle(View view) {
+        if (view instanceof ActionTile) ((ActionTile) view).applyScale();
+        if (view instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) settle(((ViewGroup) view).getChildAt(i));
+    }
+
     private final class ActionTile extends LinearLayout {
         final String id;
         final int tint;
@@ -1992,7 +2207,9 @@ public final class DashboardView extends FrameLayout {
         final LinearLayout copy;
         boolean canUse;
         String reason = "";
-        boolean resizeDirectionPending, resizeGrow = true, touchMoved, longPressTriggered;
+        boolean touchMoved, longPressTriggered;
+        /** When this tile was last switched on while visible; 0 when it already was. */
+        private long switchedAt;
         float touchDownX, touchDownY;
         boolean appearanceInitialized, lastActive, lastAvailable;
         String lastDetail = "", lastDescription = "";
@@ -2085,6 +2302,11 @@ public final class DashboardView extends FrameLayout {
             if (w < dp(130))
                 t = Math.min(t, 1.3f);
             boolean tall = playerControls != null && h >= dp(100) && w >= dp(200);
+            float d = getResources().getDisplayMetrics().density, high = h / d;
+            // On a low tile (three brightness sliders above it) text and buttons share the room, so the title isn't cut off.
+            float buttons = tall ? Math.max(42, Math.min(68, (high - 26) * .52f)) : 68;
+            if (tall)
+                t = Math.min(t, Math.max(.95f, (high - 28 - buttons) / 36f));
             if (Math.abs(t - appliedScale) < .03f && tall == appliedTall && (playerControls == null || h == appliedHeight))
                 return;
             appliedScale = t;
@@ -2107,21 +2329,24 @@ public final class DashboardView extends FrameLayout {
                 if (parent != target) {
                     parent.removeView(playerControls);
                     if (tall)
-                        copy.addView(playerControls, new LinearLayout.LayoutParams(-2, dp(68)));
+                        copy.addView(playerControls, new LinearLayout.LayoutParams(-2, dp(buttons)));
                     else
                         addView(playerControls, lp(-2, -1));
                 }
+                if (tall)
+                    playerControls.getLayoutParams().height = dp(buttons);
                 for (int i = 0; i < playerControls.getChildCount(); i++) {
                     View button = playerControls.getChildAt(i);
-                    int size = tall ? (i == 1 ? 66 : 56) : (i == 1 ? 48 : 42);
+                    int size = tall ? Math.round(buttons * (i == 1 ? .97f : .82f)) : (i == 1 ? 48 : 42);
                     ViewGroup.LayoutParams params = button.getLayoutParams();
                     params.width = dp(size);
                     params.height = dp(size);
                     if (button instanceof ControlIconView)
-                        ((ControlIconView) button).setIconSize(tall ? (i == 1 ? 34 : 28) : 23);
+                        ((ControlIconView) button).setIconSize(tall ? Math.round(buttons * (i == 1 ? .5f : .41f)) : 23);
                 }
-                label.setMaxLines(tall ? 2 : 1);
-                label.setSingleLine(!tall);
+                boolean twoLines = tall && high >= 170;
+                label.setMaxLines(twoLines ? 2 : 1);
+                label.setSingleLine(!twoLines);
                 ViewGroup.LayoutParams labelParams = label.getLayoutParams();
                 labelParams.height = tall ? ViewGroup.LayoutParams.WRAP_CONTENT : labelParams.height;
                 copy.setPadding(tall ? dp(8) : 0, 0, 0, tall ? dp(26) : 0);
@@ -2240,14 +2465,9 @@ public final class DashboardView extends FrameLayout {
             }
             setOnClickListener(v -> {
                 if (editing) {
-                    boolean grow = resizeDirectionPending ? resizeGrow : true;
-                    resizeDirectionPending = false;
-                    resizeControl(grow);
-                    if (controllerNavigation && tiles.containsKey(id))
-                        tiles.get(id).requestFocus();
+                    actionGrid.select(id);
                     return;
                 }
-                resizeDirectionPending = false;
                 if (id.equals("screenshot")) {
                     // Closes the dashboard and takes a normal Android screenshot.
                     Haptics.click(this);
@@ -2279,9 +2499,7 @@ public final class DashboardView extends FrameLayout {
             });
             setOnLongClickListener(v -> {
                 if (editing) {
-                    resizeDirectionPending = false;
-                    longPressTriggered = true;
-                    startMoveDrag(this, id);
+                    actionGrid.select(id);
                     return true;
                 }
                 // Game / Focus Mode keeps its hold sheet (what it turns off); the screenshot tile keeps
@@ -2289,12 +2507,27 @@ public final class DashboardView extends FrameLayout {
                 if (id.equals(GameMode.ID) && state != null) {
                     Haptics.longPress(this);
                     actions.controlOptions(state.layoutKey, id);
+                    // Still holding two seconds later: the sheet goes and the widget can be moved and resized.
+                    editAfterSheet = id;
+                    DashboardView.this.postDelayed(holdOnToEdit, HOLD_ON_MS);
                     return true;
                 }
                 if (!id.equals("screenshot") && state != null && holdToResize(id))
                     return true;
                 return false;
             });
+        }
+        /** Held down, a widget gives way a little, and springs back when let go. */
+        @Override
+        public void setPressed(boolean pressed) {
+            boolean was = isPressed();
+            super.setPressed(pressed);
+            if (was == pressed || !android.animation.ValueAnimator.areAnimatorsEnabled())
+                return;
+            // The same few pixels for small and large widgets.
+            float size = pressed ? 1f - Math.min(.06f, dp(9) / (float) Math.max(1, Math.max(getWidth(), getHeight()))) : 1f;
+            animate().scaleX(size).scaleY(size).setDuration(pressed ? 90 : 230)
+                    .setInterpolator(pressed ? new android.view.animation.DecelerateInterpolator() : new android.view.animation.OvershootInterpolator(2.4f)).start();
         }
         private void beginControllerScreenshotGesture() {
             if (!controllerNavigation || !isControllerTarget(this)
@@ -2425,35 +2658,14 @@ public final class DashboardView extends FrameLayout {
         @Override
         public boolean performAccessibilityAction(int action, Bundle arguments) {
             if (editing && action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
-                resizeControl(false);
+                actionGrid.nudge(id, false, -1, 0);
                 return true;
             }
             if (editing && action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
-                resizeControl(true);
+                actionGrid.nudge(id, false, 1, 0);
                 return true;
             }
             return super.performAccessibilityAction(action, arguments);
-        }
-        private void resizeControl(boolean grow) {
-            if (!editing)
-                return;
-            // Growing sideways takes over a kept space right after it on the same row.
-            ControlLogic.GridPlacement gap = grow ? GapPolicy.gapAfter(actionGrid.lastPlacements, id) : null;
-            if (gap != null) {
-                // A wide gap gets one step narrower; a narrow one closes.
-                if (gap.span > 4)
-                    actions.resizeControlSize(editingKey, GapPolicy.source(gap), false);
-                else
-                    actions.clearGap(editingKey, GapPolicy.source(gap));
-            }
-            if (!actions.resizeControlSize(editingKey, id, grow))
-                return;
-            Haptics.click(this);
-            debugInteraction("size",
-                    id + "="
-                            + ControlSizePolicy.sizeLabel(id, state.smallControls,
-                                    state.wideControls, state.controlSizes));
-            refreshEditingLayout(state);
         }
         boolean glyphStyled, compact;
 
@@ -2604,7 +2816,7 @@ public final class DashboardView extends FrameLayout {
                 }
                 if (GlyphTile.active() && !HomeWidgets.isWidget(id)) {
                     // The Glyph look: no inverted tile; a light strip on the left glows when on.
-                    int light = active && rainbow != null && rainbow.length > 0 ? on : INVERSE;
+                    int light = active && rainbow != null && rainbow.length > 0 ? on : ControlStyle.LIGHT;
                     tileInk = TEXT;
                     tileInkMuted = MUTED;
                     label.setTextColor(active ? TEXT : MUTED);
@@ -2614,8 +2826,9 @@ public final class DashboardView extends FrameLayout {
                     glyphStyled = true;
                     mark.setColor(rainbowInk(tiles, id, tint), active);
                     applyGlyphFrame();
+                    switchedAt = appearanceInitialized && active != lastActive ? SystemClock.uptimeMillis() : switchedAt;
                     setBackground(ripple(new GlyphTile(getResources().getDisplayMetrics().density, active, canUse,
-                            light), TEXT));
+                            light, switchedAt, id.hashCode()), TEXT));
                 } else {
                     tileInk = active ? ink : TEXT;
                     tileInkMuted = active ? inkMuted : MUTED;
@@ -2726,9 +2939,444 @@ public final class DashboardView extends FrameLayout {
     private final class ActionGrid extends android.view.ViewGroup {
         private int columns = ControlSizePolicy.ROW_UNITS, rowHeight, gridWidth;
         List<ControlLogic.GridPlacement> lastPlacements = new ArrayList<>();
+        /** The widget with the frame and handles while editing. */
+        private String selected = "";
+        /** Places while a finger moves or resizes a widget; null otherwise. */
+        private List<WidgetGrid.Cell> live, base;
+        private WidgetGrid.Cell held;
+        private int mode, minimumUnits = 4;
+        private boolean moved, touching, waitingToPick, badgeDown;
+        private float downX, downY, lastX, lastY;
+        /** The dragged widget's edges as the finger has them, between two steps of the grid. */
+        private final android.graphics.RectF raw = new android.graphics.RectF();
+        private final android.graphics.Paint framePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        /** Where widgets were on screen before a change, so they glide to their new place. */
+        private final Map<String, float[]> glideFrom = new HashMap<>();
+        private final Runnable pickAfterHold = () -> {
+            if (!waitingToPick || !editing)
+                return;
+            waitingToPick = false;
+            Haptics.longPress(this);
+            begin(WidgetGrid.MOVE);
+        };
         ActionGrid(Context context) {
             super(context);
             setClipToPadding(false);
+            setClipChildren(false);
+        }
+
+        // ---- Editing ----------------------------------------------------------------------------------
+
+        void select(String id) {
+            selected = id == null ? "" : id;
+            updateEditHint();
+            invalidate();
+        }
+
+        /** Held outside edit mode: select it, and if the finger is still down it can be dragged straight away. */
+        void pickUp(String id) {
+            if (!editing || !tiles.containsKey(id))
+                return;
+            select(id);
+            if (touching)
+                begin(WidgetGrid.MOVE);
+        }
+
+        void finish() {
+            removeCallbacks(pickAfterHold);
+            waitingToPick = badgeDown = false;
+            dropHeld();
+            selected = "";
+            invalidate();
+        }
+
+        private void dropHeld() {
+            View tile = held == null ? null : tiles.get(held.id);
+            if (tile != null) {
+                tile.setTranslationZ(0);
+                tile.setTranslationX(0);
+                tile.setTranslationY(0);
+            }
+            boolean changed = live != null;
+            live = base = null;
+            held = null;
+            moved = false;
+            if (changed)
+                requestLayout();
+        }
+
+        /** The widgets as they are laid out now, without gaps and the add button. */
+        private List<WidgetGrid.Cell> shownCells() {
+            List<WidgetGrid.Cell> cells = new ArrayList<>();
+            for (ControlLogic.GridPlacement p : lastPlacements)
+                if (tiles.containsKey(p.id))
+                    cells.add(new WidgetGrid.Cell(p.id, p.column, p.row, p.span, p.rows));
+            return cells;
+        }
+
+        private int minimumFor(String id) {
+            return Math.max(minimumUnits, WidgetSizes.of(id, false).minWidth * 4);
+        }
+
+        private void begin(int how) {
+            View tile = tiles.get(selected);
+            List<WidgetGrid.Cell> cells = shownCells();
+            WidgetGrid.Cell cell = WidgetGrid.find(cells, selected);
+            if (tile == null || cell == null)
+                return;
+            mode = how;
+            base = cells;
+            live = cells;
+            held = cell;
+            moved = false;
+            raw.set(tile.getLeft(), tile.getTop(), tile.getRight(), tile.getBottom());
+            downX = lastX;
+            downY = lastY;
+            tile.setTranslationZ(dp(10));
+            // The parents only: the grid itself still has to take the gesture over from the held tile.
+            if (getParent() != null)
+                getParent().requestDisallowInterceptTouchEvent(true);
+            requestLayout();
+            invalidate();
+        }
+
+        /** Near the top or bottom of the screen the dashboard scrolls along with the dragged widget. */
+        private final Runnable scrollAlong = new Runnable() {
+            @Override public void run() {
+                if (held == null || !moved)
+                    return;
+                int[] mine = new int[2], view = new int[2];
+                getLocationInWindow(mine);
+                scroll.getLocationInWindow(view);
+                float inView = mine[1] + lastY - view[1], zone = dp(44);
+                int step = inView > scroll.getHeight() - zone ? dp(5) : inView < zone + (header == null ? 0 : header.getHeight()) ? -dp(5) : 0;
+                int before = scroll.getScrollY();
+                if (step != 0)
+                    scroll.scrollBy(0, step);
+                if (scroll.getScrollY() != before) {
+                    lastY += scroll.getScrollY() - before;
+                    dragTo(lastX, lastY);
+                }
+                postDelayed(this, 16);
+            }
+        };
+
+        private void dragTo(float x, float y) {
+            float dx = x - downX, dy = y - downY;
+            if (!moved && Math.hypot(dx, dy) < ViewConfiguration.get(getContext()).getScaledTouchSlop() * .6f)
+                return;
+            if (!moved)
+                postDelayed(scrollAlong, 16);
+            moved = true;
+            int gap = gutterPx();
+            float column = (gridWidth + gap) * WidgetGrid.STEP / (float) WidgetGrid.COLUMNS, row = rowHeight + gap;
+            WidgetGrid.Cell next = WidgetGrid.drag(held, mode, Math.round(dx / column), Math.round(dy / row), minimumFor(held.id), WidgetGrid.rows(base));
+            List<WidgetGrid.Cell> places = WidgetGrid.place(base, next);
+            if (!WidgetGrid.encode(places).equals(WidgetGrid.encode(live))) {
+                rememberPlaces(held.id);
+                live = places;
+                Haptics.tick(this);
+                requestLayout();
+            }
+            float left = ControlSizePolicy.unitEdge(gridWidth, gap, held.x), top = held.y * row;
+            float right = left + ControlSizePolicy.spanWidth(gridWidth, gap, held.x, held.w), bottom = top + held.h * row - gap;
+            float least = ControlSizePolicy.spanWidth(gridWidth, gap, 0, Math.min(minimumFor(held.id), held.w));
+            switch (mode) {
+                case WidgetGrid.LEFT: left = Math.max(0, Math.min(right - least, left + dx)); break;
+                case WidgetGrid.RIGHT: right = Math.min(gridWidth, Math.max(left + least, right + dx)); break;
+                case WidgetGrid.TOP: top = Math.max(Math.max(0, bottom - WidgetGrid.MAX_HEIGHT * row + gap), Math.min(bottom - rowHeight, top + dy)); break;
+                case WidgetGrid.BOTTOM: bottom = Math.min(top + WidgetGrid.MAX_HEIGHT * row - gap, Math.max(top + rowHeight, bottom + dy)); break;
+                default: left += dx; right += dx; top += dy; bottom += dy;
+            }
+            raw.set(left, top, right, bottom);
+            follow();
+            invalidate();
+        }
+
+        /** A widget that is being moved stays under the finger. */
+        private void follow() {
+            View tile = held == null ? null : tiles.get(held.id);
+            if (tile == null || mode != WidgetGrid.MOVE || !moved)
+                return;
+            tile.setTranslationX(raw.left - tile.getLeft());
+            tile.setTranslationY(raw.top - tile.getTop());
+        }
+
+        private void rememberPlaces(String except) {
+            glideFrom.clear();
+            for (Map.Entry<String, ActionTile> entry : tiles.entrySet())
+                if (!entry.getKey().equals(except)) {
+                    View tile = entry.getValue();
+                    glideFrom.put(entry.getKey(), new float[] {tile.getLeft() + tile.getTranslationX(), tile.getTop() + tile.getTranslationY()});
+                }
+        }
+
+        /** Saves new places; the dashboard is rebuilt and everything glides to where it belongs. */
+        private void commit(List<WidgetGrid.Cell> places) {
+            rememberPlaces(null);
+            String id = selected;
+            boolean focused = tiles.get(id) != null && tiles.get(id).isFocused();
+            dropHeld();
+            actions.setWidgetCells(editingKey, places);
+            refreshEditingLayout(state);
+            select(id);
+            View again = tiles.get(id);
+            if (focused && again != null) {
+                // The rebuilt tile is a new view: it has to be focusable for a controller first.
+                if (controllerNavigation)
+                    applyControllerFocusBehavior(again);
+                again.requestFocus();
+            }
+        }
+
+        /** One step from a controller (or an accessibility service): size, or place when {@code move}. */
+        void nudge(String id, boolean move, int dx, int dy) {
+            if (!editing || held != null)
+                return;
+            select(id);
+            List<WidgetGrid.Cell> cells = shownCells();
+            WidgetGrid.Cell cell = WidgetGrid.find(cells, id);
+            if (cell == null)
+                return;
+            WidgetGrid.Cell next = move ? WidgetGrid.drag(cell, WidgetGrid.MOVE, dx, dy, 4, WidgetGrid.rows(cells))
+                    : WidgetGrid.nudge(cell, dx, dy, minimumFor(id));
+            if (next.same(cell))
+                return;
+            Haptics.click(this);
+            commit(WidgetGrid.place(cells, next));
+        }
+
+        private int handleAt(float x, float y) {
+            View tile = tiles.get(selected);
+            if (tile == null)
+                return -1;
+            float cx = (tile.getLeft() + tile.getRight()) / 2f, cy = (tile.getTop() + tile.getBottom()) / 2f;
+            // Small widgets keep a middle to grab them by.
+            float alongX = Math.max(dp(18), Math.min(dp(40), tile.getWidth() * .3f)), alongY = Math.max(dp(16), Math.min(dp(40), tile.getHeight() * .3f));
+            float acrossX = Math.min(dp(22), tile.getWidth() * .26f), acrossY = Math.min(dp(18), tile.getHeight() * .26f), outside = dp(16);
+            if (Math.abs(y - cy) <= alongY) {
+                if (x >= tile.getRight() - acrossX && x <= tile.getRight() + outside) return WidgetGrid.RIGHT;
+                if (x >= tile.getLeft() - outside && x <= tile.getLeft() + acrossX) return WidgetGrid.LEFT;
+            }
+            if (Math.abs(x - cx) <= alongX) {
+                if (y >= tile.getBottom() - acrossY && y <= tile.getBottom() + outside) return WidgetGrid.BOTTOM;
+                if (y >= tile.getTop() - outside && y <= tile.getTop() + acrossY) return WidgetGrid.TOP;
+            }
+            return -1;
+        }
+
+        private String tileAt(float x, float y) {
+            for (Map.Entry<String, ActionTile> entry : tiles.entrySet()) {
+                View tile = entry.getValue();
+                if (tile.getVisibility() == VISIBLE && x >= tile.getLeft() && x < tile.getRight() && y >= tile.getTop() && y < tile.getBottom())
+                    return entry.getKey();
+            }
+            return "";
+        }
+
+        private boolean onBadge(String id, float x, float y) {
+            View tile = tiles.get(id);
+            return tile != null && ControlLogic.inRemoveBadge(x - tile.getLeft(), y - tile.getTop(), tile.getWidth(), tile.getHeight(), dp(REMOVE_BADGE_TARGET_DP));
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            lastX = event.getX();
+            lastY = event.getY();
+            if (action == MotionEvent.ACTION_DOWN)
+                touching = true;
+            boolean used = super.dispatchTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                touching = false;
+                // Let go right after the hold, before the grid took the gesture over.
+                if (held != null)
+                    dropHeld();
+            }
+            return used;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (!editing)
+                return false;
+            if (event.getActionMasked() != MotionEvent.ACTION_DOWN)
+                return held != null;
+            // Empty spaces and the add button keep their own taps; bare ground scrolls.
+            return handleAt(event.getX(), event.getY()) >= 0 || !tileAt(event.getX(), event.getY()).isEmpty();
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (!editing)
+                return super.onTouchEvent(event);
+            float x = event.getX(), y = event.getY();
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: {
+                    downX = x;
+                    downY = y;
+                    String id = tileAt(x, y);
+                    badgeDown = !id.isEmpty() && onBadge(id, x, y);
+                    if (badgeDown) {
+                        select(id);
+                        return true;
+                    }
+                    int handle = handleAt(x, y);
+                    if (handle >= 0) {
+                        begin(handle);
+                        return true;
+                    }
+                    if (id.isEmpty())
+                        return false;
+                    boolean same = id.equals(selected);
+                    select(id);
+                    // The selected widget follows at once; another one after a short hold, so a long
+                    // dashboard can still be scrolled.
+                    if (same || !(scroll.canScrollVertically(1) || scroll.canScrollVertically(-1)))
+                        begin(WidgetGrid.MOVE);
+                    else {
+                        waitingToPick = true;
+                        postDelayed(pickAfterHold, 260);
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE:
+                    if (held != null)
+                        dragTo(x, y);
+                    else if (waitingToPick && Math.hypot(x - downX, y - downY) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                        waitingToPick = false;
+                        removeCallbacks(pickAfterHold);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP: {
+                    waitingToPick = false;
+                    removeCallbacks(pickAfterHold);
+                    if (badgeDown) {
+                        badgeDown = false;
+                        if (onBadge(selected, x, y)) {
+                            Haptics.click(this);
+                            removeWidget(selected);
+                            select("");
+                        }
+                        return true;
+                    }
+                    if (held == null)
+                        return true;
+                    List<WidgetGrid.Cell> places = live;
+                    if (moved && !WidgetGrid.encode(places).equals(WidgetGrid.encode(base)))
+                        commit(places);
+                    else
+                        dropHeld();
+                    invalidate();
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    waitingToPick = badgeDown = false;
+                    removeCallbacks(pickAfterHold);
+                    dropHeld();
+                    invalidate();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            boolean dragging = editing && held != null && moved;
+            if (dragging) {
+                // The steps of the grid, only while something moves.
+                framePaint.clearShadowLayer();
+                framePaint.setStyle(android.graphics.Paint.Style.FILL);
+                framePaint.setColor(ControlStyle.OUTLINE);
+                int gap = gutterPx();
+                for (int y = 0; y * (rowHeight + gap) < getHeight(); y++)
+                    for (int x = 0; x < WidgetGrid.COLUMNS; x += WidgetGrid.STEP)
+                        canvas.drawCircle((ControlSizePolicy.unitEdge(gridWidth, gap, x) + ControlSizePolicy.unitEdge(gridWidth, gap, x + WidgetGrid.STEP) - gap) / 2f,
+                                y * (rowHeight + gap) + rowHeight / 2f, dp(1.8f), framePaint);
+                if (mode == WidgetGrid.MOVE) {
+                    // Where it will land.
+                    View tile = tiles.get(held.id);
+                    framePaint.setStyle(android.graphics.Paint.Style.STROKE);
+                    framePaint.setStrokeWidth(dp(1.5f));
+                    framePaint.setColor(MUTED);
+                    if (tile != null)
+                        canvas.drawRoundRect(tile.getLeft(), tile.getTop(), tile.getRight(), tile.getBottom(), dp(18), dp(18), framePaint);
+                }
+            }
+            super.dispatchDraw(canvas);
+            View tile = editing ? tiles.get(selected) : null;
+            if (tile == null || tile.getVisibility() != VISIBLE || tile.getWidth() == 0)
+                return;
+            float l, t, r, b;
+            if (dragging) {
+                l = raw.left; t = raw.top; r = raw.right; b = raw.bottom;
+            } else {
+                l = tile.getLeft() + tile.getTranslationX(); t = tile.getTop() + tile.getTranslationY();
+                r = l + tile.getWidth(); b = t + tile.getHeight();
+            }
+            int light = ControlStyle.INVERSE;
+            framePaint.setStyle(android.graphics.Paint.Style.STROKE);
+            framePaint.setStrokeWidth(dp(2));
+            framePaint.setColor(light);
+            if (GlyphTile.active())
+                framePaint.setShadowLayer(dp(7), 0, 0, ControlStyle.withAlpha(light, 90));
+            canvas.drawRoundRect(l, t, r, b, dp(18), dp(18), framePaint);
+            framePaint.clearShadowLayer();
+            framePaint.setStyle(android.graphics.Paint.Style.FILL);
+            float cx = (l + r) / 2, cy = (t + b) / 2, half = dp(4), along = Math.min(dp(12), (b - t) * .22f), across = Math.min(dp(12), (r - l) * .2f);
+            canvas.drawRoundRect(l - half, cy - along, l + half, cy + along, half, half, framePaint);
+            canvas.drawRoundRect(r - half, cy - along, r + half, cy + along, half, half, framePaint);
+            canvas.drawRoundRect(cx - across, t - half, cx + across, t + half, half, half, framePaint);
+            canvas.drawRoundRect(cx - across, b - half, cx + across, b + half, half, half, framePaint);
+        }
+
+        /** Glides widgets from where they were to their new place. */
+        private void glide() {
+            if (glideFrom.isEmpty())
+                return;
+            for (Map.Entry<String, float[]> entry : glideFrom.entrySet()) {
+                View tile = tiles.get(entry.getKey());
+                if (tile == null || held != null && held.id.equals(entry.getKey()))
+                    continue;
+                float dx = entry.getValue()[0] - tile.getLeft(), dy = entry.getValue()[1] - tile.getTop();
+                tile.animate().cancel();
+                if (Math.abs(dx) < 1 && Math.abs(dy) < 1 || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    tile.setTranslationX(0);
+                    tile.setTranslationY(0);
+                    continue;
+                }
+                tile.setTranslationX(dx);
+                tile.setTranslationY(dy);
+                tile.animate().translationX(0).translationY(0).setDuration(190)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
+                        .setUpdateListener(animation -> invalidate()).start();
+            }
+            glideFrom.clear();
+        }
+
+        /** Placements from the saved places, once this layout has them. */
+        private List<ControlLogic.GridPlacement> placeByCells(List<String> ids, int configuredColumns) {
+            List<WidgetGrid.Cell> cells = live;
+            if (cells == null) {
+                List<WidgetGrid.Cell> sizes = new ArrayList<>();
+                for (String id : ids) {
+                    if (!tiles.containsKey(id))
+                        continue;
+                    ControlLogic.GridPlacement size = ControlSizePolicy.pack(java.util.Collections.singletonList(id), state.smallControls, state.wideControls,
+                            state.controlSizes, configuredColumns, minimumUnits).get(0);
+                    sizes.add(new WidgetGrid.Cell(id, 0, 0, size.span, size.rows));
+                }
+                cells = WidgetGrid.resolve(WidgetGrid.parse(state.controlCells), sizes);
+            }
+            List<ControlLogic.GridPlacement> placements = new ArrayList<>();
+            for (WidgetGrid.Cell cell : cells)
+                placements.add(new ControlLogic.GridPlacement(cell.id, cell.y, cell.x, cell.w, cell.h));
+            if (ids.contains("__add_control__") && live == null) {
+                WidgetGrid.Cell add = WidgetGrid.firstFree(cells, new WidgetGrid.Cell("__add_control__", 0, 0, 6, 1));
+                placements.add(new ControlLogic.GridPlacement(add.id, add.y, add.x, add.w, add.h));
+            }
+            return placements;
         }
         private int gutterPx() {
             return dp(fullScreen ? 7f : 4.4f);
@@ -2760,16 +3408,26 @@ public final class DashboardView extends FrameLayout {
                 ids.add(id);
                 byId.put(id, child);
             }
-            List<ControlLogic.GridPlacement> placements = ControlSizePolicy.pack(ids,
-                    state.smallControls, state.wideControls, state.controlSizes, configuredColumns,
-                    minimumTouchableUnits(width, gap));
+            minimumUnits = minimumTouchableUnits(width, gap);
+            minimumUnits += minimumUnits % WidgetGrid.STEP;
+            List<ControlLogic.GridPlacement> placements = live != null || !state.controlCells.isEmpty() ? placeByCells(ids, configuredColumns)
+                    : ControlSizePolicy.pack(ids, state.smallControls, state.wideControls, state.controlSizes, configuredColumns,
+                            minimumTouchableUnits(width, gap));
             lastPlacements = placements;
             int rows = 0;
             for (ControlLogic.GridPlacement placement : placements)
                 rows = Math.max(rows, placement.row + placement.rows);
             int naturalRowHeight = dp(compact ? 48 : 60);
-            rowHeight = DashboardGridSizingPolicy.rowHeight(availableActionGridHeight(), rows, gap,
+            // Rows keep their height under the finger, and there is one spare row to move down into.
+            if (live != null)
+                rows = Math.max(rows, WidgetGrid.rows(base) + 1);
+            else
+                rowHeight = DashboardGridSizingPolicy.rowHeight(availableActionGridHeight(), rows, gap,
                     dp(compact ? 48 : 60), naturalRowHeight, fullScreen);
+            for (int i = 0; i < getChildCount(); i++) {
+                TileParams params = (TileParams) getChildAt(i).getLayoutParams();
+                params.shown = false;
+            }
             for (ControlLogic.GridPlacement placement : placements) {
                 View child = byId.get(placement.id);
                 if (child == null)
@@ -2779,6 +3437,7 @@ public final class DashboardView extends FrameLayout {
                 params.column = placement.column;
                 params.resolvedSpan = placement.span;
                 params.rows = placement.rows;
+                params.shown = true;
                 child.measure(MeasureSpec.makeMeasureSpec(ControlSizePolicy.spanWidth(width, gap,
                                                                   placement.column, placement.span),
                                       MeasureSpec.EXACTLY),
@@ -2795,10 +3454,16 @@ public final class DashboardView extends FrameLayout {
                 if (child.getVisibility() == GONE)
                     continue;
                 TileParams params = (TileParams) child.getLayoutParams();
+                if (!params.shown) {
+                    child.layout(0, 0, 0, 0);
+                    continue;
+                }
                 int x = ControlSizePolicy.unitEdge(gridWidth, gap, params.column),
                     y = params.row * (rowHeight + gap);
                 child.layout(x, y, x + child.getMeasuredWidth(), y + child.getMeasuredHeight());
             }
+            glide();
+            follow();
         }
         @Override
         protected boolean checkLayoutParams(android.view.ViewGroup.LayoutParams params) {
@@ -2812,6 +3477,8 @@ public final class DashboardView extends FrameLayout {
     private static final class TileParams extends android.view.ViewGroup.LayoutParams {
         final int span;
         int row, column, resolvedSpan, rows = 1;
+        /** False while it has no place, such as an empty space during a drag. */
+        boolean shown = true;
         TileParams(int span) {
             super(-1, -2);
             this.span = span;
@@ -3242,18 +3909,6 @@ public final class DashboardView extends FrameLayout {
     /** Dotted outline used for "add" affordances, so they read as empty slots. */
     private Drawable dashedOutline(float radius) {
         return ripple(new DottedOutline(dp(radius * .78f), dp(1.6f), dp(5), OUTLINE), TEXT);
-    }
-    /** Dark rounded button with a small red dot, the dashboard's single brand accent. */
-    private Drawable brandBackground() {
-        GradientDrawable dot = new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(RED);
-        LayerDrawable layers =
-                new LayerDrawable(new Drawable[] {ripple(round(SURFACE, 14, 0), TEXT), dot});
-        layers.setLayerSize(1, dp(5), dp(5));
-        layers.setLayerGravity(1, Gravity.TOP | Gravity.RIGHT);
-        layers.setLayerInset(1, 0, dp(4), dp(4), 0);
-        return layers;
     }
     private GradientDrawable round(int color, float radius, int stroke) {
         GradientDrawable drawable = new GradientDrawable();

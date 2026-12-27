@@ -10,16 +10,17 @@ import android.content.Intent;
 import android.widget.RemoteViews;
 
 /**
- * The number keypad inside PocketTweak's pairing notification. Expand the notification (or swipe
- * down on it when it pops up) and tap the digits; after the sixth digit it pairs by itself. It
- * pops up as soon as Android's "Pair device with pairing code" dialog is on screen.
+ * The number keypad inside Pocket_Tweak's pairing notification, as low and wide as the floating one.
+ * It pops up as soon as Android's "Pair device with pairing code" dialog is on screen and stays until
+ * the sixth digit, which pairs by itself. (Android's settings hide floating windows of other apps, so
+ * before accessibility is on a notification is the only keypad that can appear there.)
  */
 final class PairingKeypad {
     static final String ACTION_KEY = "dev.nova.deck.action.PAIRING_KEY";
     static final String CODE_CHANNEL = "pairing_code";
-    private static final String[] KEYS = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"};
+    private static final String[] KEYS = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0"};
     private static final int[] IDS = {R.id.key_1, R.id.key_2, R.id.key_3, R.id.key_4, R.id.key_5, R.id.key_6,
-            R.id.key_7, R.id.key_8, R.id.key_9, R.id.key_del, R.id.key_0, R.id.key_ok};
+            R.id.key_7, R.id.key_8, R.id.key_9, R.id.key_del, R.id.key_0};
 
     private static final StringBuilder typed = new StringBuilder();
     private static String lastMessage = "";
@@ -59,9 +60,11 @@ final class PairingKeypad {
         return typed.length() == 6 ? typed.toString() : null;
     }
 
-    static RemoteViews keypad(Context context) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.notification_keypad);
-        views.setTextViewText(R.id.keypad_display, display(typed()));
+    /** @param row everything in one line, for a notification that isn't expanded */
+    static RemoteViews keypad(Context context, String message, boolean row) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), row ? R.layout.notification_keypad_row : R.layout.notification_keypad);
+        views.setTextViewText(R.id.keypad_display, row ? display(typed()).replace(" ", "") : display(typed()));
+        views.setTextViewText(R.id.keypad_message, message);
         for (int i = 0; i < KEYS.length; i++) {
             Intent press = new Intent(context, Receiver.class).setAction(ACTION_KEY).putExtra("key", KEYS[i]);
             views.setOnClickPendingIntent(IDS[i], PendingIntent.getBroadcast(context, 700 + i, press,
@@ -72,15 +75,17 @@ final class PairingKeypad {
 
     /** Adds the keypad to a pairing notification (it shows when the notification is expanded). */
     static Notification.Builder attach(Context context, Notification.Builder builder, String message) {
-        lastMessage = message == null ? "" : message;
-        return builder.setStyle(new Notification.DecoratedCustomViewStyle()).setCustomBigContentView(keypad(context));
+        lastMessage = message == null || message.length() > 60 ? "Type the code Android shows" : message;
+        // Usable as it pops up and in the closed notification; opened, the keys are larger.
+        return builder.setStyle(new Notification.DecoratedCustomViewStyle()).setCustomContentView(keypad(context, lastMessage, true))
+                .setCustomHeadsUpContentView(keypad(context, lastMessage, true)).setCustomBigContentView(keypad(context, lastMessage, false));
     }
 
     /** Android's pairing dialog just appeared: pop the notification up so it's one swipe away. */
     static void codeOnScreen(Context context) {
         clear();
         BridgeActivationService.showPairingNotification(context, true,
-                "Swipe down from the top of the screen, then type the pairing code on the Pocket_Tweak keypad.");
+                "Type the code Android shows");
     }
 
     /** Taps on the notification keypad. */
@@ -92,12 +97,12 @@ final class PairingKeypad {
             String code = press(intent.getStringExtra("key"));
             if (code != null) {
                 clear();
-                BridgeActivationService.showPairingNotification(context, false, "Pairing with " + display(code) + "…");
+                BridgeActivationService.showPairingNotification(context, true, "Pairing\u2026");
                 BridgeActivationService.submitPanelPairing(context, code, -1);
                 return;
             }
-            BridgeActivationService.showPairingNotification(context, false,
-                    lastMessage.isEmpty() ? "Type the six-digit code Android shows." : lastMessage);
+            // Alerting again keeps it on screen while the code is being typed.
+            BridgeActivationService.showPairingNotification(context, true, "Type the code Android shows");
         }
     }
 

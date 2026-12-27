@@ -20,6 +20,7 @@ import me.timschneeberger.rootlessjamesdsp.activity.BaseActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import me.timschneeberger.rootlessjamesdsp.view.Glyph
+import me.timschneeberger.rootlessjamesdsp.view.GlowSwitch
 import me.timschneeberger.rootlessjamesdsp.view.GlyphStripView
 import me.timschneeberger.rootlessjamesdsp.view.GlyphTileButton
 
@@ -270,7 +271,7 @@ class RetroidSetupActivity : BaseActivity() {
             setTextColor(Glyph.INK)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
 
-        bootSwitch = SwitchCompat(this@RetroidSetupActivity).apply {
+        bootSwitch = GlowSwitch(this@RetroidSetupActivity).apply {
             isChecked = retroidPrefs.getBoolean(RetroidPreferenceApplier.KEY_APPLY_ON_BOOT, true)
             minWidth = dp(48)
             setPadding(dp(4), 0, 0, 0)

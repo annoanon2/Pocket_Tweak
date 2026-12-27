@@ -29,7 +29,7 @@ final class ShellDevice {
         "/sys/class/kgsl/kgsl-3d0/gpu_busy"
     };
     private static final String GPU_BUSY_TIME_PATH="/sys/class/kgsl/kgsl-3d0/gpubusy";
-    private final ShellRecorder recorder=new ShellRecorder();
+    final ShellRecorder recorder=new ShellRecorder();
     private final Set<Integer> refreshRates=new TreeSet<>();
     void refreshRates(Set<Integer> rates){refreshRates.clear();refreshRates.addAll(rates);}
     private float mainRefreshHz=Float.NaN;
@@ -133,7 +133,7 @@ final class ShellDevice {
         add(result,"inversion",has("inversion"),value(secure,"accessibility_display_inversion_enabled",0)==1,"");
         add(result,"location",has("location"),value(secure,"location_mode",0)!=0,"");
         add(result,"led",has("ledlights"),doubleValue(system.get("led_light_brightness_percent"),1)>0,"Joystick lights");
-        add(result,"screenrecord",has("screenrecord"),recorder.active(),recorder.active()?"Recording · tap to stop":"Video · up to 3 min");
+        add(result,"screenrecord",true,recorder.active(),recorder.active()?"Recording · tap to stop":"Video of the screen");
         if(!refreshRates.isEmpty()){String[] labels=new String[refreshRates.size()];int[] values=new int[refreshRates.size()];int i=0;for(int rate:refreshRates){labels[i]=rate+" Hz";values[i++]=rate;}mode(result,"refresh_mode",has("peak_refresh_rate")||refreshRates.size()>1, (int)doubleValue(system.get("peak_refresh_rate"),60),labels,values);}
         refreshToggle(result);
         mode(result,"fan",has("fan"),value(system,"fan_mode",4),dev.nova.deck.NativeModes.fanLabels(),dev.nova.deck.NativeModes.fanValues());
@@ -172,7 +172,6 @@ final class ShellDevice {
             case "dark":run("cmd","uimode","night",enabled?"yes":"no");break;
             case "inversion":put("secure","accessibility_display_inversion_enabled",enabled?1:0);break;
             case "location":run("cmd","location","set-location-enabled",Boolean.toString(enabled),"--user","0");break;
-            case "screenrecord":if(enabled)recorder.start();else recorder.stop();break;
             case dev.nova.deck.RefreshTogglePolicy.CONTROL_ID:setRefreshHigh(enabled);break;
             case "keep_awake":run("cmd","statusbar","click-tile","com.rp.settings/com.ro.settings.service.KeepScreenOnTileService");break;
             case "force_landscape":run("cmd","statusbar","click-tile","com.rp.settings/com.ro.settings.service.ForceLandscapeTileService");break;

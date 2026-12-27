@@ -11,5 +11,7 @@ public final class BridgeBootReceiver extends BroadcastReceiver {
         if(!Intent.ACTION_BOOT_COMPLETED.equals(action)&&!Intent.ACTION_MY_PACKAGE_REPLACED.equals(action))return;
         SetupReadiness.Status readiness=SetupReadiness.inspect(context,false);
         if(readiness.canReconnectInBackground())BridgeActivationService.connectAfterBoot(context);
+        // LEDs, charging and colour must come back after a restart too, also when no dashboard will be opened.
+        if(readiness.isCompleted()&&(!readiness.canReconnectInBackground()||!readiness.usesDashboard()))try{context.startForegroundService(new Intent(context,OverlayService.class).setAction(OverlayService.RESUME));}catch(RuntimeException notNow){}
     }
 }

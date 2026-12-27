@@ -52,6 +52,30 @@ final class JamesDspInstaller {
         return null;
     }
 
+    /** "157 1.1": version code and name of the PocketJDSP inside this app, written when it is put in. */
+    static final String VERSION_ASSET = "pocketjdsp.txt";
+
+    /**
+     * The version name of the bundled PocketJDSP when it is newer than the installed one, else null.
+     * Installing it goes over the old one, with its presets and settings kept.
+     */
+    static String update(Context context) {
+        try (java.util.Scanner bundled = new java.util.Scanner(context.getAssets().open(VERSION_ASSET), "UTF-8")) {
+            return newer(bundled.nextLine(), context.getPackageManager().getPackageInfo(POCKET_JDSP, 0).getLongVersionCode());
+        } catch (Exception notInstalledOrNotBundled) {
+            return null;
+        }
+    }
+
+    static String newer(String bundled, long installed) {
+        String[] parts = bundled == null ? new String[0] : bundled.trim().split(" ", 2);
+        try {
+            return parts.length == 2 && Long.parseLong(parts[0]) > installed ? parts[1] : null;
+        } catch (NumberFormatException broken) {
+            return null;
+        }
+    }
+
     static boolean skipped(Context context) {
         return context.getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean(SKIPPED, false);
     }

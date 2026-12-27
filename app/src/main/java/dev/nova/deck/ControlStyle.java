@@ -22,6 +22,8 @@ final class ControlStyle {
     static int INVERSE = 0xffffffff, ON_INVERSE = 0xff000000, ON_INVERSE_MUTED = 0xff555555;
     // The one accent. RED fills shapes; RED_TEXT is the brighter tone used for small text.
     static int RED = 0xffd71921, RED_TEXT = 0xffff4b52;
+    // The small indicator lights: red, unless the theme has a colour of its own for "on".
+    static int LIGHT = ThemePalette.INDICATOR;
     // Former accent names, kept so call sites read the same. All resolve to the monochrome set.
     static int AQUA = TEXT, VIOLET = TEXT, BLUE = TEXT;
     static int BOTH_FILL = INVERSE, SLIDER_FILL = INVERSE, MASTER_FILL = INVERSE;
@@ -77,6 +79,7 @@ final class ControlStyle {
         ON_INVERSE = p.onActive;
         ON_INVERSE_MUTED = p.onActiveMuted;
         RED = p.accent;
+        LIGHT = ThemePalette.indicator(p.active, p.accent);
         RED_TEXT = p.accentText;
         AQUA = VIOLET = BLUE = TEXT;
         BOTH_FILL = SLIDER_FILL = MASTER_FILL = INVERSE;

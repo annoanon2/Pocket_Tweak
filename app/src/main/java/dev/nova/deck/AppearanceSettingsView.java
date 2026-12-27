@@ -40,36 +40,13 @@ final class AppearanceSettingsView extends LinearLayout {
     private final List<RoleRow> roleRows = new ArrayList<>();
     private ColorPicker picker;
 
-    AppearanceSettingsView(Context context, OverlayService host) {
+    /** @param style the Style tab (sliders, font, transparency, highlight); otherwise the themes and their editor */
+    AppearanceSettingsView(Context context, OverlayService host, boolean style) {
         super(context);
         this.host = host;
         setOrientation(VERTICAL);
         ThemePalette active = ThemeStore.active(context);
-        // While a theme is being edited the editor comes first, so it opens in view.
-        if (host.themeDraft == null) {
-            sectionLabel("Controller highlight");
-            String current = FocusHighlight.style(context);
-            int index = java.util.Arrays.asList(FocusHighlight.STYLES).indexOf(current);
-            SettingsKit.choice(this, null, FocusHighlight.LABELS, Math.max(0, index), picked -> {
-                FocusHighlight.setStyle(getContext(), FocusHighlight.STYLES[picked]);
-                host.themeChanged();
-            });
-            SettingsKit.note(this, "How the selected control is outlined when you move with the D-pad. "
-                    + "The outline is two-tone, so it shows on light and dark tiles.");
-            sectionLabel("Battery");
-            android.widget.Switch green = new android.widget.Switch(context);
-            green.setText("Change battery text if charging");
-            green.setTextSize(14);
-            green.setTextColor(ControlStyle.TEXT);
-            green.setChecked(ThemeStore.greenWhenCharging(context));
-            green.setMinHeight(dp(48));
-            green.setOnCheckedChangeListener((b, on) -> {
-                ThemeStore.setGreenWhenCharging(getContext(), on);
-                host.themeChanged();
-            });
-            addView(green, new LayoutParams(-1, dp(52)));
-            SettingsKit.note(this, "While charging, the battery icon, its wattage and the wattage label turn green.");
-
+        if (style) {
             sectionLabel("Sliders");
             String[] sliderIds = {ControlStyle.SLIDER_AUTO, ControlStyle.SLIDER_GLYPH, ControlStyle.SLIDER_DOTS,
                     ControlStyle.SLIDER_LINE, ControlStyle.SLIDER_PILL, ControlStyle.SLIDER_ASCII};
@@ -134,7 +111,32 @@ final class AppearanceSettingsView extends LinearLayout {
                     : "Turns the panel background into frosted glass over your game; remembered for each theme. ")
                     + "With Transparent widgets on, tiles (including tiles that are switched on) are as "
                     + "see-through as the background; turn it off to keep widgets solid.");
+
+            sectionLabel("Controller highlight");
+            String current = FocusHighlight.style(context);
+            int index = java.util.Arrays.asList(FocusHighlight.STYLES).indexOf(current);
+            SettingsKit.choice(this, null, FocusHighlight.LABELS, Math.max(0, index), picked -> {
+                FocusHighlight.setStyle(getContext(), FocusHighlight.STYLES[picked]);
+                host.themeChanged();
+            });
+            SettingsKit.note(this, "How the selected control is outlined when you move with the D-pad. "
+                    + "The outline is two-tone, so it shows on light and dark tiles.");
+            sectionLabel("Battery");
+            android.widget.Switch green = new android.widget.Switch(context);
+            green.setText("Change battery text if charging");
+            green.setTextSize(14);
+            green.setTextColor(ControlStyle.TEXT);
+            green.setChecked(ThemeStore.greenWhenCharging(context));
+            green.setMinHeight(dp(48));
+            green.setOnCheckedChangeListener((b, on) -> {
+                ThemeStore.setGreenWhenCharging(getContext(), on);
+                host.themeChanged();
+            });
+            addView(green, new LayoutParams(-1, dp(52)));
+            SettingsKit.note(this, "While charging, the battery icon, its wattage and the wattage label turn green.");
+            return;
         }
+        // While a theme is being edited the editor comes first, so it opens in view.
         if (host.themeDraft != null)
             buildEditor(host.themeDraft);
 
@@ -142,6 +144,7 @@ final class AppearanceSettingsView extends LinearLayout {
         TextView holdHint = text("Tap a theme to use it. Hold a theme (or hold A) to preview it.", 11, ControlStyle.MUTED);
         holdHint.setSingleLine(false);
         holdHint.setPadding(0, 0, 0, dp(8));
+        holdHint.setTag(SettingsCards.NOTE);
         addView(holdHint, new LayoutParams(-1, -2));
         android.widget.GridLayout grid = new android.widget.GridLayout(context);
         grid.setColumnCount(3);
@@ -186,6 +189,7 @@ final class AppearanceSettingsView extends LinearLayout {
                     11, ControlStyle.MUTED);
             hint.setSingleLine(false);
             hint.setPadding(0, dp(10), 0, 0);
+            hint.setTag(SettingsCards.NOTE);
             addView(hint, new LayoutParams(-1, -2));
         }
     }
@@ -219,19 +223,28 @@ final class AppearanceSettingsView extends LinearLayout {
                 selected ? ControlStyle.TEXT : ControlStyle.MUTED));
         line.addView(copy, new LayoutParams(0, -2, 1));
         if (theme.variantOf != null) {
-            // Two small buttons pick the variant (e.g. US or EU colours).
+            // Two small buttons pick the variant (US or EU colours, dark or light).
+            boolean dayNight = ThemePalette.DEFAULT_ID.equals(theme.variantOf);
             for (ThemePalette option : ThemeStore.all(getContext())) {
                 if (!theme.variantOf.equals(option.variantOf))
                     continue;
                 boolean on = selected && option.id.equals(theme.id);
-                Button pick = smallButton(option.variantLabel);
-                pick.setAlpha(on ? 1f : .6f);
-                pick.setContentDescription(theme.name + " " + option.variantLabel + " colours");
+                Button pick = smallButton(dayNight ? "" : option.variantLabel);
+                if (dayNight) {
+                    GradientDrawable pill = new GradientDrawable();
+                    pill.setCornerRadius(dp(15));
+                    pill.setColor(on ? ControlStyle.INVERSE : ControlStyle.RAISED);
+                    pick.setBackground(new RippleDrawable(ColorStateList.valueOf(ControlStyle.rippleTint()), pill, null));
+                    pick.setForeground(new DayNightIcon(option.light(), on ? ControlStyle.ON_INVERSE : ControlStyle.TEXT, dp(17)));
+                } else
+                    pick.setAlpha(on ? 1f : .6f);
+                pick.setSelected(on);
+                pick.setContentDescription(theme.name + ", " + option.variantLabel + (dayNight ? " mode" : " colours"));
                 pick.setOnClickListener(v -> {
                     ThemeStore.select(getContext(), option.id);
                     host.themeChanged();
                 });
-                LayoutParams pickParams = new LayoutParams(dp(38), dp(30));
+                LayoutParams pickParams = new LayoutParams(dp(dayNight ? 32 : 38), dp(30));
                 pickParams.leftMargin = dp(3);
                 line.addView(pick, pickParams);
             }
@@ -748,6 +761,7 @@ final class AppearanceSettingsView extends LinearLayout {
         label.setAllCaps(true);
         label.setLetterSpacing(.1f);
         label.setPadding(0, dp(14), 0, dp(5));
+        label.setTag(SettingsCards.SECTION);
         addView(label, new LayoutParams(-1, dp(42)));
     }
 

@@ -25,6 +25,11 @@ import java.util.List;
  * ambient smoothing).
  */
 final class LedSettings {
+    /** The tab that is in use: the LED Lab while the sticks show it. */
+    static String tab(Context context) {
+        return LedConfig.MIX.equals(StickLights.config(context, 0).effect) ? "ledlab" : "lights";
+    }
+
     private final OverlayService host;
     private final LinearLayout content;
     private final Context context;
@@ -93,12 +98,10 @@ final class LedSettings {
             SettingsKit.note(content, "This device does not report Retroid stick LEDs.");
             return;
         }
-        boolean root = RootShell.available();
+        boolean root = RootShell.available(), calibrated = RingLights.calibrated(host);
+        if (!calibrated)
+            RingSettings.calibration(host, content);
         host.sectionLabel(content, "LEDs");
-        host.settingSwitch(content, "LEDs on", StickLights.on(host), on -> {
-            StickLights.setOn(host, on, host.lightsFallback());
-            refresh();
-        });
         SettingsKit.slider(content, "Brightness", 0, 100, StickLights.brightness(host), "%",
                 (value, done) -> { if (done) StickLights.setBrightness(host, value, host.lightsFallback()); });
         boolean linked = StickLights.linked(host);
@@ -117,22 +120,18 @@ final class LedSettings {
         LedConfig config = StickLights.config(host, editingSide);
 
         host.sectionLabel(content, linked ? "Effect" : (editingSide == 0 ? "Left stick effect" : "Right stick effect"));
-        int effect = Arrays.asList(LedConfig.EFFECTS).indexOf(config.effect);
-        String[][] rows = {{"Static", "Breathe", "Pulse"}, {"Colour cycle", "Rainbow", "Battery"}, {"Ambient"}};
-        int base = 0;
+        String[][] rows = {{LedConfig.STATIC, LedConfig.BREATHE, LedConfig.PULSE}, {LedConfig.CYCLE, LedConfig.RAINBOW, LedConfig.COMET},
+                {LedConfig.BATTERY, LedConfig.AMBIENT, LedConfig.TILT}};
+        if (LedConfig.MIX.equals(config.effect))
+            SettingsKit.note(content, "The sticks show the LED Lab (\u201c" + RingLights.mix(host).name + "\u201d). Tap an effect to use that instead.");
         for (String[] row : rows) {
-            final int offset = base;
-            int selected = effect >= offset && effect < offset + row.length ? effect - offset : -1;
-            SettingsKit.choice(content, null, row, selected, index -> {
-                LedConfig next = StickLights.config(host, editingSide);
-                next.effect = LedConfig.EFFECTS[offset + index];
-                save(next);
+            String[] names = new String[row.length];
+            for (int i = 0; i < row.length; i++) names[i] = LedConfig.label(row[i]);
+            SettingsKit.choice(content, null, names, Arrays.asList(row).indexOf(config.effect), index -> {
+                StickLights.setEffect(host, editingSide, row[index]);
+                refresh();
             });
-            base += row.length;
         }
-        if (!root && !LedConfig.STATIC.equals(config.effect))
-            SettingsKit.note(content, "Retroid's root service was not found, so effects cannot run; Static colours still work.");
-
         switch (config.effect) {
             case LedConfig.STATIC:
             case LedConfig.BREATHE:
@@ -154,6 +153,8 @@ final class LedSettings {
                 break;
             case LedConfig.RAINBOW:
                 speed(config);
+                SettingsKit.slider(content, "Spread around the ring", 0, 100, RingLights.spread(host), "%",
+                        (value, done) -> RingSettings.put(host, RingLights.SPREAD, value));
                 boolean desync = StickLights.rainbowDesync(host);
                 host.settingSwitch(content, "Desync colours", desync, on -> {
                     StickLights.setRainbow(host, on, StickLights.rainbowOffset(host));
@@ -164,6 +165,26 @@ final class LedSettings {
                             (value, done) -> StickLights.setRainbow(host, true, value));
                 SettingsKit.note(content, desync ? "The right stick runs ahead of the left by the offset (50% = opposite colours)."
                         : "Both sticks show the same colour at the same time.");
+                break;
+            case LedConfig.COMET:
+                SettingsKit.choice(content, "Colours", new String[] {"One colour", "Rainbow"}, config.wheel ? 1 : 0, index -> {
+                    LedConfig next = StickLights.config(host, editingSide);
+                    next.wheel = index == 1;
+                    save(next);
+                });
+                if (!config.wheel)
+                    colourRow("Colour", config.colour, colour -> { LedConfig next = StickLights.config(host, editingSide); next.colour = colour; save(next); });
+                speed(config);
+                SettingsKit.note(content, "A light runs around each ring and drags a tail.");
+                break;
+            case LedConfig.TILT:
+                SettingsKit.choice(content, "Style", new String[] {"Second colour", "Spotlight"}, RingLights.spot(host) ? 1 : 0, index -> { RingSettings.put(host, RingLights.STYLE, index); refresh(); });
+                colourRow("Ring", RingLights.rest(host), colour -> { RingSettings.put(host, RingLights.REST, colour | 0xFF000000); refresh(); });
+                if (!RingLights.spot(host)) colourRow("Where you tilt", RingLights.tilt(host), colour -> { RingSettings.put(host, RingLights.TILT, colour | 0xFF000000); refresh(); });
+                SettingsKit.slider(content, "Tilt width", 0, 100, RingLights.width(host), "%",
+                        (value, done) -> RingSettings.put(host, RingLights.WIDTH, value));
+                RingSettings.feel(host, content);
+                SettingsKit.note(content, (RingLights.spot(host) ? "The ring is dim and lights up where you tilt." : "The side you tilt towards takes the second colour.") + " Tilt width sets how far it reaches: a small spot at 0%, the whole ring at 100%. It also works in games; they keep the sticks.");
                 break;
             case LedConfig.BATTERY:
                 colourRow("Normal", config.batteryNormal, colour -> { LedConfig next = StickLights.config(host, editingSide); next.batteryNormal = colour; save(next); });
@@ -204,7 +225,7 @@ final class LedSettings {
                         StickLights.prefs(host).getInt("ambientScreen", 0), index -> StickLights.prefs(host).edit().putInt("ambientScreen", index).apply());
                 SettingsKit.slider(content, "Smoothing", 0, 100, StickLights.ambientSmoothing(host), "%",
                         (value, done) -> StickLights.prefs(host).edit().putInt(StickLights.AMBIENT_SMOOTH, value).apply());
-                SettingsKit.note(content, "The sticks follow what is on the screen about 30 times a second: the left stick takes the left half's strongest colour and the right stick the right half's, so clashing colours split across the sticks. Each stick stays on the colour it picked while that colour is still on screen, so dark or busy scenes never make it flicker. If the screen it follows goes dark, the sticks follow the other screen. Lower smoothing reacts faster; higher is calmer. Needs system controls (wireless debugging) and Retroid's root service.");
+                SettingsKit.note(content, "The sticks follow what is on the screen about 30 times a second: the left stick takes the left half's strongest colour and the right stick the right half's, so clashing colours split across the sticks. Each stick stays on the colour it picked while that colour is still on screen, so dark or busy scenes never make it flicker. If the screen it follows goes dark, the sticks follow the other screen. While the dashboard is open, its colours count as well. Lower smoothing reacts faster; higher is calmer. Needs system controls (wireless debugging) and Retroid's root service.");
                 boolean pulsing = StickLights.ambientAudio(host);
                 host.settingSwitch(content, "Pulse with music", pulsing, on -> {
                     StickLights.prefs(host).edit().putBoolean("ambientAudio", on).apply();
@@ -224,9 +245,10 @@ final class LedSettings {
             default:
                 break;
         }
-        SettingsKit.note(content, root
-                ? "Effects are drawn by Pocket_Tweak and keep running while it is active. Static colours are kept by the firmware, like Retroid's own LED window."
-                : "Retroid's root service was not found: only on/off, Static colour and brightness are available.");
+        SettingsKit.note(content, root ? "Effects keep running while Pocket_Tweak is active."
+                : "Retroid's root service was not found, so the lights can't be controlled.");
+        if (calibrated)
+            RingSettings.calibration(host, content);
     }
 
     interface ColourChosen {
@@ -286,6 +308,22 @@ final class LedSettings {
 
     /** Colour cycle list: tap a colour to change it, × removes it, + adds one. */
     private void cycleEditor(LedConfig config) {
+        colourList(config.cycle, colours -> {
+            LedConfig next = StickLights.config(host, editingSide);
+            next.cycle = colours;
+            save(next);
+        });
+    }
+
+    interface ColoursChosen {
+        void chosen(List<Integer> colours);
+    }
+
+    static void colourList(OverlayService host, LinearLayout content, List<Integer> colours, ColoursChosen chosen) {
+        new LedSettings(host, content).colourList(colours, chosen);
+    }
+
+    private void colourList(List<Integer> colours, ColoursChosen chosen) {
         TextView heading = new TextView(context);
         heading.setText("Colours (in order)");
         heading.setTextSize(14);
@@ -297,20 +335,16 @@ final class LedSettings {
         android.widget.HorizontalScrollView scroller = new android.widget.HorizontalScrollView(context);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(row);
-        for (int i = 0; i < config.cycle.size(); i++) {
+        for (int i = 0; i < colours.size(); i++) {
             final int index = i;
             LinearLayout cell = new LinearLayout(context);
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            View swatch = swatch(config.cycle.get(i), false, "Colour " + (i + 1));
-            swatch.setOnClickListener(v -> showPicker("Colour " + (index + 1), config.cycle.get(index), colour -> {
-                LedConfig next = StickLights.config(host, editingSide);
-                if (index < next.cycle.size()) {
-                    List<Integer> list = new ArrayList<>(next.cycle);
-                    list.set(index, colour);
-                    next.cycle = list;
-                }
-                save(next);
+            View swatch = swatch(colours.get(i), false, "Colour " + (i + 1));
+            swatch.setOnClickListener(v -> showPicker("Colour " + (index + 1), colours.get(index), colour -> {
+                List<Integer> list = new ArrayList<>(colours);
+                list.set(index, colour);
+                chosen.chosen(list);
             }));
             cell.addView(swatch, new LinearLayout.LayoutParams(host.dp(36), host.dp(36)));
             TextView remove = new TextView(context);
@@ -322,15 +356,13 @@ final class LedSettings {
             remove.setFocusable(true);
             remove.setContentDescription("Remove colour " + (i + 1));
             remove.setOnClickListener(v -> {
-                LedConfig next = StickLights.config(host, editingSide);
-                if (next.cycle.size() <= 2) {
+                if (colours.size() <= 2) {
                     host.message("Keep at least two colours");
                     return;
                 }
-                List<Integer> list = new ArrayList<>(next.cycle);
+                List<Integer> list = new ArrayList<>(colours);
                 list.remove(index);
-                next.cycle = list;
-                save(next);
+                chosen.chosen(list);
             });
             cell.addView(remove, new LinearLayout.LayoutParams(host.dp(36), host.dp(26)));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
@@ -341,15 +373,13 @@ final class LedSettings {
         add.setText("+ Add colour");
         host.styleSettingsButton(add);
         add.setOnClickListener(v -> showPicker("New colour", 0xFFFFFFFF, colour -> {
-            LedConfig next = StickLights.config(host, editingSide);
-            if (next.cycle.size() >= 8) {
+            if (colours.size() >= 8) {
                 host.message("Up to eight colours");
                 return;
             }
-            List<Integer> list = new ArrayList<>(next.cycle);
+            List<Integer> list = new ArrayList<>(colours);
             list.add(colour);
-            next.cycle = list;
-            save(next);
+            chosen.chosen(list);
         }));
         row.addView(add, new LinearLayout.LayoutParams(-2, host.dp(44)));
         content.addView(scroller, new LinearLayout.LayoutParams(-1, host.dp(72)));

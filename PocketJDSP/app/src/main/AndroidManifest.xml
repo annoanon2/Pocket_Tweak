@@ -31,6 +31,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:hasFragileUserData="true"
         android:icon="@mipmap/ic_dsp_launcher"
+        android:roundIcon="@mipmap/ic_dsp_launcher_round"
         android:label="${label}"
         android:supportsRtl="true"
         android:theme="@style/Theme.RootlessJamesDSP"
@@ -48,6 +49,7 @@
             android:name=".activity.MainActivity"
             android:exported="true"
             android:icon="@mipmap/ic_dsp_launcher"
+            android:roundIcon="@mipmap/ic_dsp_launcher_round"
             android:label="${label}"
             android:theme="@style/Theme.RootlessJamesDSP"
             android:windowSoftInputMode="adjustPan">
@@ -219,6 +221,7 @@
             android:name=".retroid.RetroidSetupActivity"
             android:exported="true"
             android:icon="@mipmap/ic_dsp_launcher"
+            android:roundIcon="@mipmap/ic_dsp_launcher_round"
             android:label="${label}"
             android:theme="@style/Theme.RootlessJamesDSP">
             <intent-filter>

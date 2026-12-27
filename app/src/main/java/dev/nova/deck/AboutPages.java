@@ -31,9 +31,11 @@ final class AboutPages {
         {"RootlessJamesDSP and JamesDSP", "by Tim Schneeberger and James Fung — the audio engine behind PocketJDSP."},
         {"Jesty RP Charging Separation", "by JestyLabs — the reference for charging separation with Retroid's own charge control."},
         {"OdinTools", "by Maximilian Keller (langerhans) — ideas for per-app controls on handhelds."},
+        {"ROCKNIX", "and Teguh Sobirin — their open HTR3212 driver showed how the four LEDs around each stick are wired."},
         {"libadb-android", "by Muntashir Akon — wireless debugging pairing and the on-device helper connection."},
         {"AndroidHiddenApiBypass, Bouncy Castle, Conscrypt, AndroidX", "by LSPosed, the Legion of the Bouncy Castle, Google and the Android team."},
         {"Fonts", "Tomorrow, JetBrains Mono, Doto, VT323, Space Mono, Space Grotesk, Share Tech Mono and Press Start 2P, under the SIL Open Font License."},
+        {"Midsummer night", "the picture in Pocket_Colour, drawn after Nikolai Astrup's bonfire paintings (1880–1928)."},
         {"Design", "Inspired by Nothing OS's dot-matrix look."},
     };
 
@@ -73,7 +75,7 @@ final class AboutPages {
          + "not your other notifications."},
         {"Internet",
          "Pocket_Tweak goes online only for things you turn on: the weather widget asks Open-Meteo for the forecast for the city you search for, or for your approximate "
-         + "location if you allow it. If the bundled PocketJDSP is missing, the installer can look up RetroidJamesDSP's latest release on GitHub."},
+         + "location if you allow it. The update notice asks GitHub once a day for the latest release number. If the bundled PocketJDSP is missing, the installer can look up RetroidJamesDSP's latest release on GitHub."},
         {"Files on your handheld",
          "Screenshots, recordings, configuration exports and the error log are only made when you ask for them, and are saved to your own folders "
          + "(Pictures, Movies, Download). Pocket_Tweak never uploads them. The error log is for you to share if you choose to report a problem."},
@@ -86,8 +88,36 @@ final class AboutPages {
         }
     }
 
-    /** Settings → Obtainium: automatic updates from the GitHub releases. */
+    private static void action(OverlayService host, LinearLayout content, String label, Runnable action) {
+        Button button = new Button(content.getContext());
+        button.setText(label);
+        button.setTextSize(13);
+        host.styleSettingsButton(button);
+        button.setOnClickListener(v -> action.run());
+        content.addView(button, new LinearLayout.LayoutParams(-1, ControlStyle.dp(content.getContext(), 46)));
+    }
+
+    static void report(OverlayService host, LinearLayout content) {
+        host.sectionLabel(content, "Something not working?");
+        action(host, content, "Report a problem", () -> ProblemReport.open(host));
+        SettingsKit.note(content, "Opens a new GitHub issue with your device, firmware and app version filled in. You see everything before you post it.");
+    }
+
+    /** Settings → System → Updates: the update notice, and Obtainium. */
     static void obtainium(OverlayService host, LinearLayout content) {
+        String found = UpdateCheck.available(host);
+        host.sectionLabel(content, "Pocket_Tweak " + UpdateCheck.installed(host));
+        if (!found.isEmpty()) {
+            SettingsKit.note(content, "Version " + found + " is available. Install it over this one and your settings are kept.");
+            action(host, content, "Open the " + found + " release", () -> host.openUri(android.net.Uri.parse(UpdateCheck.RELEASES)));
+        }
+        action(host, content, "Check for updates", () -> UpdateCheck.check(host, message -> { host.message(message); host.refreshSettingsPage(); }));
+        host.settingSwitch(content, "Tell me about new versions", UpdateCheck.automatic(host), on -> {
+            UpdateCheck.setAutomatic(host, on);
+            if (on) UpdateCheck.check(host, message -> { host.message(message); host.refreshSettingsPage(); });
+        });
+        SettingsKit.note(content, "Asks GitHub for the latest release number once a day. Off by default.");
+        host.sectionLabel(content, "Obtainium");
         SettingsKit.note(content, "Obtainium is a free app that installs updates straight from GitHub. Add Pocket_Tweak to it and it tells you when "
                 + "a new release is out and installs it for you, with your settings kept.");
         Button add = new Button(content.getContext());

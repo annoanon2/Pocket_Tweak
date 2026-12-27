@@ -10,9 +10,12 @@ import java.util.Locale;
  */
 final class LedConfig {
     static final String STATIC = "static", BREATHE = "breathe", PULSE = "pulse", CYCLE = "cycle",
-                        RAINBOW = "rainbow", BATTERY = "battery", AMBIENT = "ambient", MUSIC = "music";
-    static final String[] EFFECTS = {STATIC, BREATHE, PULSE, CYCLE, RAINBOW, BATTERY, AMBIENT, MUSIC};
-    static final String[] LABELS = {"Static", "Breathe", "Pulse", "Colour cycle", "Rainbow", "Battery", "Ambient", "Audio reactive"};
+                        RAINBOW = "rainbow", BATTERY = "battery", AMBIENT = "ambient", MUSIC = "music",
+                        TILT = "tilt", MIX = "mix", COMET = "comet";
+    static final String[] EFFECTS = {STATIC, BREATHE, PULSE, CYCLE, RAINBOW, BATTERY, AMBIENT, MUSIC, TILT, MIX, COMET};
+    static final String[] LABELS = {"Static", "Breathe", "Pulse", "Colour cycle", "Rainbow", "Battery", "Ambient", "Audio reactive", "Tilt", "LED Lab", "Comet"};
+    /** Comet: in all colours instead of its own. */
+    boolean wheel;
     /** Audio reactive styles: brightness follows the beat, bass/treble split, or a spectrum colour. */
     static final int AUDIO_PULSE = 0, AUDIO_SPLIT = 1, AUDIO_SPECTRUM = 2;
     static final String[] AUDIO_STYLES = {"Pulse", "Bass | Treble", "Spectrum"};
@@ -55,7 +58,7 @@ final class LedConfig {
         }
         return "effect=" + effect + ";colour=" + hex(colour) + ";speed=" + speed + ";cycle=" + c
                 + ";gradient=" + gradient + ";bNormal=" + hex(batteryNormal) + ";bLow=" + hex(batteryLow)
-                + ";bCharging=" + hex(batteryCharging) + ";lowBelow=" + lowBelow + ";blinkBelow=" + blinkBelow;
+                + ";bCharging=" + hex(batteryCharging) + ";lowBelow=" + lowBelow + ";blinkBelow=" + blinkBelow + ";wheel=" + (wheel ? 1 : 0);
     }
 
     static LedConfig decode(String text) {
@@ -85,6 +88,7 @@ final class LedConfig {
                     case "bNormal": config.batteryNormal = parse(value, config.batteryNormal); break;
                     case "bLow": config.batteryLow = parse(value, config.batteryLow); break;
                     case "bCharging": config.batteryCharging = parse(value, config.batteryCharging); break;
+                    case "wheel": config.wheel = "1".equals(value); break;
                     case "lowBelow": config.lowBelow = clamp(Integer.parseInt(value), 5, 60); break;
                     case "blinkBelow": config.blinkBelow = clamp(Integer.parseInt(value), 0, 50); break;
                     default: break;

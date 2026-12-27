@@ -62,7 +62,7 @@ final class SetupHints {
             manager.createNotificationChannel(channel);
             Intent back = new Intent(context, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            Notification hint = new Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_nova)
+            Notification hint = new Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
                     .setAutoCancel(true).setTimeoutAfter(5 * 60_000L).setOnlyAlertOnce(true)
                     .setContentIntent(PendingIntent.getActivity(context, id, back,

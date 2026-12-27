@@ -254,6 +254,66 @@ public final class BridgeMain {
             return pixels;
         }catch(Throwable unavailable){ambientArgsByDisplay.remove(display);return null;}
     }
+    /** The displays a capture is about: the top screen first, as it sits above. */
+    private java.util.List<Integer> captureDisplays(String target)throws Exception{
+        int external=externalAudioDisplay();java.util.List<Integer> chosen=new java.util.ArrayList<>();
+        if(!"main".equals(target)){if(external>0)chosen.add(external);else if("external".equals(target))throw new IllegalStateException("Connect a second screen to capture it");}
+        if(!"external".equals(target))chosen.add(0);
+        return chosen;
+    }
+    private JSONObject record(boolean on,String target)throws Exception{
+        if(!on){String file=device.recorder.stop();return new JSONObject().put("message",file.isEmpty()?"Nothing was recording":"Video saved in Movies/PocketTweak").put("file",file);}
+        java.util.List<ScreenFilm.Source> screens=new java.util.ArrayList<>();
+        for(int id:captureDisplays(target)){
+            Object info=info(id);Class<?> type=info.getClass();
+            screens.add(new ScreenFilm.Source(id,type.getField("layerStack").getInt(info),type.getField("logicalWidth").getInt(info),type.getField("logicalHeight").getInt(info)));
+        }
+        device.recorder.start(screens);
+        return new JSONObject().put("message","Recording: "+device.recorder.note());
+    }
+    /** One screen as a picture, in the size it is seen. Pocket_Tweak's own windows are left out by Android. */
+    private android.graphics.Bitmap picture(int display)throws Exception{
+        Object info=info(display);String identity=info==null?"":string(info,"uniqueId");
+        if(!identity.matches("local:[0-9]+"))throw new IllegalStateException("Screen "+display+" can't be captured");
+        int width=info.getClass().getField("logicalWidth").getInt(info),height=info.getClass().getField("logicalHeight").getInt(info);
+        Object token=surfaceClass.getMethod("getPhysicalDisplayToken",long.class).invoke(null,Long.parseLong(identity.substring(6)));
+        Class<?> builder;
+        try{builder=Class.forName("android.window.ScreenCapture$DisplayCaptureArgs$Builder");}
+        catch(ClassNotFoundException older){builder=Class.forName("android.view.SurfaceControl$DisplayCaptureArgs$Builder");}
+        Object b=builder.getConstructor(Class.forName("android.os.IBinder")).newInstance(token);
+        builder.getMethod("setSize",int.class,int.class).invoke(b,width,height);
+        Object args=builder.getMethod("build").invoke(b),shot;
+        try{shot=Class.forName("android.window.ScreenCapture").getMethod("captureDisplay",args.getClass()).invoke(null,args);}
+        catch(ClassNotFoundException older){shot=surfaceClass.getMethod("captureDisplay",args.getClass()).invoke(null,args);}
+        if(shot==null)throw new IllegalStateException("Android returned no picture");
+        android.graphics.Bitmap hardware=(android.graphics.Bitmap)shot.getClass().getMethod("asBitmap").invoke(shot);
+        android.graphics.Bitmap soft=hardware.copy(android.graphics.Bitmap.Config.ARGB_8888,false);hardware.recycle();
+        return soft;
+    }
+    /** All screens within a few milliseconds of each other; saving goes on in the background. */
+    private JSONObject screensShot(JSONObject request)throws Exception{
+        java.util.List<android.graphics.Bitmap> pictures=new java.util.ArrayList<>();
+        for(int id:captureDisplays(request.optString("target","main")))pictures.add(picture(id));
+        if(pictures.size()==2&&request.optBoolean("combine",false)){
+            android.graphics.Bitmap top=pictures.get(0),low=pictures.get(1);
+            int wide=Math.max(top.getWidth(),low.getWidth());
+            android.graphics.Bitmap both=android.graphics.Bitmap.createBitmap(wide,top.getHeight()+low.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas=new android.graphics.Canvas(both);canvas.drawColor(0xff000000);
+            canvas.drawBitmap(top,(wide-top.getWidth())/2f,0,null);canvas.drawBitmap(low,(wide-low.getWidth())/2f,top.getHeight(),null);
+            top.recycle();low.recycle();pictures.clear();pictures.add(both);
+        }
+        java.nio.file.Path folder=java.nio.file.Paths.get("/sdcard/Pictures/Screenshots");java.nio.file.Files.createDirectories(folder);
+        String stamp=new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.ROOT).format(new java.util.Date());
+        java.util.List<String> names=new java.util.ArrayList<>();
+        for(int i=0;i<pictures.size();i++)names.add(folder.resolve("PocketTweak-"+stamp+(pictures.size()>1?i==0?"-top":"-handheld":"")+".png").toString());
+        Thread saver=new Thread(()->{
+            for(int i=0;i<names.size();i++)try(java.io.OutputStream out=new java.io.BufferedOutputStream(new java.io.FileOutputStream(names.get(i)))){
+                pictures.get(i).compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+            }catch(IOException full){android.util.Log.w("NovaDeckBridge","Screenshot not saved",full);}finally{pictures.get(i).recycle();ShellRecorder.scan(names.get(i));}
+        },"pockettweak-shot");
+        saver.start();
+        return new JSONObject().put("count",names.size()).put("files",new JSONArray(names));
+    }
     private int[] ambientSample(int display){
         final int w=32,h=18;
         // External screens and TVs are captured at most 4 times a second: frequent captures of an
@@ -456,11 +516,11 @@ public final class BridgeMain {
             case "canvas_revert": return revertCanvas(request);
             case "canvas_apply": return applySavedCanvas(request);
             case "main": {
-                int value=percentage(request,true);
+                float value=fineBrightness(request);
                 displayClass.getMethod("setTemporaryBrightness",int.class,float.class).invoke(displays,0,value/100f);
                 displayClass.getMethod("setBrightness",int.class,float.class).invoke(displays,0,value/100f);
                 temporaryMainBrightness=false;
-                return new JSONObject().put("main",value);
+                return new JSONObject().put("main",(double)value);
             }
             case "main_preview": {
                 int value=percentage(request,true);
@@ -487,6 +547,7 @@ public final class BridgeMain {
             case "control":{
                 String controlId=request.getString("id");boolean enabled=request.getBoolean("enabled");
                 // Going to 60 Hz: release the pin first, so Android takes the new settings.
+                if("screenrecord".equals(controlId))return record(enabled,request.optString("target","main"));
                 if(dev.nova.deck.RefreshTogglePolicy.CONTROL_ID.equals(controlId)&&!enabled)unpinForLowRate();
                 device.control(controlId,enabled);
                 if(dev.nova.deck.RefreshTogglePolicy.CONTROL_ID.equals(controlId)){
@@ -546,6 +607,7 @@ public final class BridgeMain {
                 for(int c:pixels){int luma=(((c>>16)&255)*77+((c>>8)&255)*150+(c&255)*29)>>8;map.append(Character.forDigit(luma>>4,16));}
                 return new JSONObject().put("map",map.toString());
             }
+            case "screens_shot":return screensShot(request);
             case "system_screenshot":device.run("input","keyevent","120");return new JSONObject().put("message","Screenshot taken");
             case "allow_media_listener":device.run("cmd","notification","allow_listener","dev.nova.deck/dev.nova.deck.MediaListenerService");return new JSONObject().put("message","Media access allowed");
             case "mixer":audio.status(taskList(),externalAudioDisplay());return new JSONObject().put("apps",audio.mixer());
@@ -602,6 +664,9 @@ public final class BridgeMain {
                     for(ControlLogic.Move move:moves){if(plan.length()>0)plan.append(',');plan.append(move.task).append(':').append(move.from).append('>').append(move.to);}
                     android.util.Log.i("DuoDashSwap","begin externalDisplay="+externalId+" rootTaskMoves="+plan);
                 }
+                // The dashboard may be holding focus for the controller and would later hand it back to
+                // whatever had it before, pulling that app in front of the one being moved.
+                panelFocusLease.clear();
                 List<ControlLogic.Move> completed=new ArrayList<>();
                 try {
                     CoordinatedTaskMoves.execute(moves,move -> {
@@ -646,12 +711,46 @@ public final class BridgeMain {
                     }
                     android.util.Log.i("DuoDashSwap","settled strategy="+SWAP_STRATEGY);
                 }
+                settleMoves(moves);
+                if(moves.size()==1){
+                    Thread.sleep(350L);
+                    if(!taskExists(moves.get(0).task))return new JSONObject().put("message","The app closed when it changed screens");
+                }
                 if(command.equals("swap"))android.util.Log.i("DuoDashSwap","complete externalDisplay="+externalId);
                 return new JSONObject().put("message",command.equals("swap")?"Screens switched":"App moved");
             }
             case "reset": releasePanelFocusQuietly();clearLayers(false); return new JSONObject();
             default: throw new IllegalArgumentException("Unknown control");
         }
+    }
+
+    private volatile int moveGeneration;
+    /**
+     * Keeps moved apps in view: a home screen or frontend on the target display can come back to the
+     * front moments after a move and cover the app. For three seconds, put the moved app back on top
+     * when that happens (at most twice), unless another move starts or the app has gone.
+     */
+    private void settleMoves(List<ControlLogic.Move> moves){
+        int mine=++moveGeneration;
+        Thread settle=new Thread(()->{
+            Map<Integer,Integer> raised=new HashMap<>();
+            long[] waits={250,450,800,1500};
+            for(long wait:waits){
+                try{Thread.sleep(wait);}catch(InterruptedException stop){return;}
+                if(mine!=moveGeneration)return;
+                try{
+                    List<ControlLogic.Task> now=taskList();
+                    for(ControlLogic.Move move:moves){
+                        MoveSettlement.Step step=MoveSettlement.check(now,move.task,move.to);
+                        if(step==MoveSettlement.Step.OK)continue;
+                        android.util.Log.i("DuoDashSwap","settle task="+move.task+" to="+move.to+" "+step+" front="+MoveSettlement.front(now,move.to));
+                        if(step!=MoveSettlement.Step.COVERED||raised.merge(move.task,1,Integer::sum)>2)continue;
+                        taskClass.getMethod("moveTaskToFront",int.class,int.class,android.os.Bundle.class).invoke(tasks,move.task,0,new android.os.Bundle());
+                    }
+                }catch(Exception unavailable){return;}
+            }
+        },"pockettweak-settle-move");
+        settle.setDaemon(true);settle.start();
     }
 
     private JSONObject panelFocus(JSONObject request)throws Exception{
@@ -714,6 +813,12 @@ public final class BridgeMain {
         }
     }
 
+    /** The main screen takes fractions of a percent, so dark rooms get finer steps. */
+    private float fineBrightness(JSONObject request)throws Exception{
+        double value=request.getDouble("percent");
+        if(!Double.isFinite(value)||value<0||value>100)throw new IllegalArgumentException("Brightness must be between 0 and 100");
+        return (float)Math.max(1,value);
+    }
     private int percentage(JSONObject request,boolean main) throws Exception {
         Object raw=request.get("percent");
         if(!(raw instanceof Number)) throw new IllegalArgumentException("A brightness percentage is required");
@@ -1168,7 +1273,7 @@ public final class BridgeMain {
             if(dev.nova.deck.RefreshTogglePolicy.restoreAfterDrop(maintainHigh,true,false,now-lastRefreshRestore))restoreHighRefresh(now);
             else if(!maintainHigh){keepHz=-1;releaseRefreshPin();refreshNote="Released: Android's setting went back to 60 Hz";}
         }
-        return new JSONObject().put("displays",screenList).put("tasks",taskJson).put("main",Math.round(brightness*100)).put("version",2)
+        return new JSONObject().put("displays",screenList).put("tasks",taskJson).put("main",Math.round(brightness*100)).put("mainExact",brightness*100.0).put("version",2)
             .put("bridgeBuild",BRIDGE_BUILD).put("swapStrategy",SWAP_STRATEGY)
             .put("controls",controls).put("telemetry",device.telemetry()).put("audio",audio.status(currentTasks,external)).put("fps",fps.status(currentTasks,external)).put("gamepadMonitor",gamepad.available())
             .put("panelPowerSupported",device.panelPowerSupported()).put("panelPowerValue",device.panelScreenOffValue())

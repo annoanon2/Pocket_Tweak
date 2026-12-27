@@ -10,11 +10,11 @@ final class ControlEditDecoration extends Drawable {
     private final Context context;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float arm, inset;
-    /** Action tiles show a grip on their bottom edge: tap there to make them taller. */
-    boolean heightGrip;
-    ControlEditDecoration(Context context, boolean heightGrip) {
+    /** Sliders and readouts show corners; widgets in the grid have the frame with handles instead. */
+    private boolean corners = true;
+    ControlEditDecoration(Context context, boolean corners) {
         this(context);
-        this.heightGrip = heightGrip;
+        this.corners = corners;
     }
     ControlEditDecoration(Context context) {
         this.context = context;
@@ -29,23 +29,11 @@ final class ControlEditDecoration extends Drawable {
     @Override
     public void draw(Canvas canvas) {
         Rect b = getBounds();
-        if (heightGrip) {
-            paint.setColor(MUTED);
-            paint.setStrokeWidth(dp(2.5f));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            float y = b.bottom - dp(5), half = Math.min(dp(14), b.width() / 6f);
-            canvas.drawLine(b.centerX() - half, y, b.centerX() + half, y, paint);
-            // Faint − and + at the side edges: tapping the left half narrows, the right half widens.
-            paint.setAlpha(Math.round(paint.getAlpha() * .55f));
-            float cy = b.centerY(), size = dp(4.5f), lx = b.left + dp(9), rx = b.right - dp(9);
-            canvas.drawLine(lx - size, cy, lx + size, cy, paint);
-            canvas.drawLine(rx - size, cy, rx + size, cy, paint);
-            canvas.drawLine(rx, cy - size, rx, cy + size, paint);
-            paint.setColor(MUTED);
-            paint.setStrokeCap(Paint.Cap.SQUARE);
-            paint.setStrokeWidth(dp(2));
-        }
         float l = b.left + inset, t = b.top + inset, r = b.right - inset, bt = b.bottom - inset;
+        paint.setColor(MUTED);
+        paint.setStrokeWidth(dp(2));
+        paint.setStyle(Paint.Style.STROKE);
+        if (corners) {
         canvas.drawLine(l, t, l + arm, t, paint);
         canvas.drawLine(l, t, l, t + arm, paint);
         canvas.drawLine(r, t, r - arm, t, paint);
@@ -54,6 +42,7 @@ final class ControlEditDecoration extends Drawable {
         canvas.drawLine(l, bt, l, bt - arm, paint);
         canvas.drawLine(r, bt, r - arm, bt, paint);
         canvas.drawLine(r, bt, r, bt - arm, paint);
+        }
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(RED);
         float radius = dp(REMOVE_BADGE_RADIUS_DP), target = dp(REMOVE_BADGE_TARGET_DP),

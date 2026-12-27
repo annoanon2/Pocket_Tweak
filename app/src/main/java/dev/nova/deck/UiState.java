@@ -23,6 +23,9 @@ public final class UiState {
     public int actionColumns=4;
     public boolean autoProfile = true;
     public int main = 80;
+    /** Brightness below 5 % in fractions, or -1. Only counts while it still belongs to main. */
+    public float mainFine=-1;
+    public float exactMain(){return mainFine>0&&BrightnessSteps.whole(mainFine)==main?mainFine:main;}
     /** Last value set with the Both slider; -1 until it is used. Moving one screen leaves it alone. */
     public int both = -1;
     /** True once the user adds the 60/120 Hz toggle themselves, so it stays (greyed) on 60 Hz-only panels. */
@@ -39,6 +42,9 @@ public final class UiState {
     public float refreshHz = 60;
     public float temperatureC = Float.NaN;
     public float powerW = Float.NaN;
+    /** From the charger, and into (+) or out of (-) the battery. */
+    public float inputW = Float.NaN, batteryFlowW = Float.NaN;
+    public boolean showHeaderPower = true;
     public float usedMemoryGb = Float.NaN;
     public float totalMemoryGb = Float.NaN;
     public float cpuGhz=Float.NaN,gpuMhz=Float.NaN,fanPercent=Float.NaN;
@@ -60,6 +66,8 @@ public final class UiState {
     public String controlSizes="";
     /** Removed controls whose space is kept so the controls after them don't move. */
     public String controlGaps="";
+    /** Exact places of the widgets once one was moved or resized ({@link WidgetGrid}); empty = they flow in order. */
+    public String controlCells="";
     public final Map<String,ControlStatus> controls=new LinkedHashMap<>();
     public final List<AppShortcut> pinnedApps=new ArrayList<>();
     public final List<DisplayCanvas> displayCanvases=new ArrayList<>();

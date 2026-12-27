@@ -31,7 +31,7 @@ final class PairingOverlay {
     private volatile int port;
     private WindowManager windows;
     private WindowManager.LayoutParams params;
-    private PairingCodePanel panel;
+    private PairingStrip panel;
     private final Runnable expire = PairingOverlay::stop;
 
     private PairingOverlay(Context context) {
@@ -76,7 +76,8 @@ final class PairingOverlay {
                         announced = true;
                         PairingKeypad.codeOnScreen(app);
                     }
-                    if (android.provider.Settings.canDrawOverlays(app))
+                    // One keypad is enough: the floating one only steps in where notifications are off.
+                    if (!BridgeActivationService.pairingNotificationsAvailable(app) && android.provider.Settings.canDrawOverlays(app))
                         show();
                 });
             });
@@ -94,9 +95,9 @@ final class PairingOverlay {
             windows = app.getSystemService(WindowManager.class);
             float density = app.getResources().getDisplayMetrics().density;
             Rect screen = windows.getMaximumWindowMetrics().getBounds();
-            int width = Math.min(Math.round(310 * density), Math.round(screen.width() - 16 * density));
+            int width = Math.min(Math.round(PairingStrip.WIDTH * density), Math.round(screen.width() - 16 * density));
             ThemeStore.applySaved(app);
-            panel = new PairingCodePanel(new android.view.ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault),
+            panel = new PairingStrip(new android.view.ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault),
                     new PairingCodePanel.Host() {
                         @Override public void submit(String reply) {
                             String text = reply == null ? "" : reply.trim();
@@ -113,16 +114,19 @@ final class PairingOverlay {
                             move(dx, dy);
                         }
                     });
-            params = new WindowManager.LayoutParams(width, WindowManager.LayoutParams.WRAP_CONTENT,
+            params = new WindowManager.LayoutParams(width, Math.round(PairingStrip.HEIGHT * density),
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_SECURE,
                     PixelFormat.TRANSLUCENT);
-            panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(screen.height(), View.MeasureSpec.AT_MOST));
             android.content.SharedPreferences placement = app.getSharedPreferences("ui", Context.MODE_PRIVATE);
-            int[] at = PairingPanelPlacement.position(screen.width(), screen.height(), width, panel.getMeasuredHeight(),
-                    placement.getFloat("pairingPanelX", -1), placement.getFloat("pairingPanelY", -1));
+            int[] at = PairingPanelPlacement.position(screen.width(), screen.height(), width, Math.round(PairingStrip.HEIGHT * density),
+                    placement.getFloat("pairingStripX", -1), placement.getFloat("pairingStripY", -1));
+            if (placement.getFloat("pairingStripX", -1) < 0) {
+                // Top centre: Android shows its code just underneath.
+                at[0] = (screen.width() - width) / 2;
+                at[1] = Math.min(at[1], Math.round(28 * density));
+            }
             params.gravity = Gravity.TOP | Gravity.LEFT;
             params.x = at[0];
             params.y = at[1];
@@ -148,7 +152,7 @@ final class PairingOverlay {
             float[] saved = PairingPanelPlacement.fractions(params.x, params.y, bounds.width(), bounds.height(),
                     panel.getWidth(), panel.getHeight());
             app.getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
-                    .putFloat("pairingPanelX", saved[0]).putFloat("pairingPanelY", saved[1]).apply();
+                    .putFloat("pairingStripX", saved[0]).putFloat("pairingStripY", saved[1]).apply();
         } catch (RuntimeException ignored) {
         }
     }

@@ -14,10 +14,18 @@ final class DashboardPreview extends FrameLayout {
     private String order, hidden, sizes;
     private boolean horizontal = true;
     private final float scale;
+    private final int widthDp, heightDp;
 
     DashboardPreview(Context context, float scale) {
+        this(context, scale, WIDTH_DP, HEIGHT_DP);
+    }
+
+    /** @param widthDp the size of the screen it stands for; a larger one shows more, smaller */
+    DashboardPreview(Context context, float scale, int widthDp, int heightDp) {
         super(context);
         this.scale = scale;
+        this.widthDp = widthDp;
+        this.heightDp = heightDp;
         setClipChildren(true);
         setClipToOutline(true);
         setOutlineProvider(new android.view.ViewOutlineProvider() {
@@ -48,7 +56,7 @@ final class DashboardPreview extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int w = Math.round(dp(WIDTH_DP) * scale), h = Math.round(dp(HEIGHT_DP) * scale);
+        int w = Math.round(dp(widthDp) * scale), h = Math.round(dp(heightDp) * scale);
         super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
     }
 
@@ -82,7 +90,7 @@ final class DashboardPreview extends FrameLayout {
         }
         s.horizontalSliders = horizontal;
         dashboard.render(s);
-        LayoutParams params = new LayoutParams(dp(WIDTH_DP), dp(HEIGHT_DP));
+        LayoutParams params = new LayoutParams(dp(widthDp), dp(heightDp));
         addView(dashboard, params);
         dashboard.setPivotX(0);
         dashboard.setPivotY(0);

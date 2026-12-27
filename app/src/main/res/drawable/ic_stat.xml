@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P_ in calculator segments, one colour, for notifications, the tile and the floating button. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="1" android:pathData="M3.58,3.40L11.61,3.40L9.53,5.31L5.32,5.31zM3.27,3.68L5.01,5.60L4.58,10.57L3.17,11.55L2.62,11.07zM11.87,3.68L9.79,5.60L9.35,10.57L10.59,11.55L11.22,11.07zM1.85,19.89L3.93,17.97L4.37,13.00L3.13,12.02L2.50,12.50zM3.92,11.79L4.97,10.80L8.92,10.80L9.80,11.79L8.75,12.77L4.80,12.77zM12.43,20.17L20.46,20.17L18.72,18.26L14.51,18.26z"/>
+</vector>

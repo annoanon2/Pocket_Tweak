@@ -6,11 +6,20 @@ public interface DashboardActions {
     /** Edit mode: a removed control keeps its space so the controls after it stay put. */
     default void leaveGap(String key, String id) {}
     /** Edit mode: gives a kept space back (the controls after it move up). */
+    /** New places (and sizes) of the shown widgets, after one was moved or resized. */
+    default void setWidgetCells(String key, java.util.List<WidgetGrid.Cell> shown) {}
+    /** Closes the sheet a held widget opened. */
+    default void closeSheet() {}
+    /** The plus button: the list of all widgets. */
+    default void addWidgets() {}
     default void clearGap(String key, String id) {}
     /** Hold a widget: its size sheet (Small / Large and fine-tuning). */
     default void controlOptions(String key, String id) {}
     default boolean setControlSize(String key, String id, int width, int height) { return false; }
     void setMain(int percent);
+    /** One brightness step for the main screen; finer than whole percents near the bottom. */
+    default void stepMain(float percent){setMain(Math.round(percent));}
+    default void stepBoth(float percent){setBoth(Math.round(percent));}
     void previewMain(int percent);
     void setUpper(int percent);
     void setBoth(int percent);

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P_ in calculator segments, one colour, for themed launcher icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="1" android:pathData="M34.41,34.00L53.09,34.00L48.25,38.45L38.47,38.45zM33.69,34.66L37.75,39.11L36.74,50.67L33.47,52.95L32.19,51.83zM53.69,34.66L48.85,39.11L47.84,50.67L50.71,52.95L52.19,51.83zM30.40,72.34L35.23,67.89L36.25,56.33L33.38,54.05L31.90,55.17zM35.20,53.50L37.64,51.22L46.84,51.22L48.88,53.50L46.44,55.78L37.24,55.78zM55.00,73.00L73.68,73.00L69.62,68.55L59.84,68.55z"/>
+</vector>

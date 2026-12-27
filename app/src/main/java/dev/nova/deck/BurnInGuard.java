@@ -54,13 +54,18 @@ final class BurnInGuard {
     }
 
     static boolean enabled(Context context) {
-        return prefs(context).getBoolean(ENABLED, false);
+        return Features.on(context, Features.SYSTEM) && prefs(context).getBoolean(ENABLED, false);
     }
+
+    static final String ANY_PICTURE = "anyPicture";
+    /** Starts by missing input alone, also over a picture that moves. */
+    static boolean anyPicture(Context context) { return prefs(context).getBoolean(ANY_PICTURE, false); }
 
     void start() {
         current = this;
         if (started) return;
         started = true;
+        if (!showing) { quiet(false); slow(false); pause(false); }
         main.postDelayed(tick, TICK_MS);
     }
 
@@ -75,7 +80,28 @@ final class BurnInGuard {
     void reset() {
         lastMaps = new String[2];
         unchangedSince = SystemClock.uptimeMillis();
+        calmLamps(false);
         if (!enabled(service)) hide();
+    }
+
+    private boolean testing;
+
+    /** Display settings: everything black at full brightness, to look for light shining through. */
+    void backlightTest() {
+        if (showing) hide();
+        current = this;
+        testing = true;
+        try { windows.add(addWindow(((DisplayManager) service.getSystemService(Context.DISPLAY_SERVICE)).getDisplay(Display.DEFAULT_DISPLAY), 1)); }
+        catch (RuntimeException refused) { testing = false; service.message("Android could not show the test"); return; }
+        showing = true;
+        brightnessForTest(true);
+    }
+
+    private void brightnessForTest(boolean on) {
+        DeckController controller = service.controllerOrNull();
+        if (controller == null || !controller.state.bridgeReady) return;
+        try { controller.helperRequest(on ? "main_preview" : "main_preview_clear", on ? new JSONObject().put("percent", 100) : new JSONObject(), null); }
+        catch (Exception impossible) { /* the test works without */ }
     }
 
     /** From the accessibility key filter: true when the key only woke the screensaver. */
@@ -97,12 +123,14 @@ final class BurnInGuard {
     private void tick() {
         if (!started) return;
         main.removeCallbacks(tick);
+        // Left over from a screensaver that ended with the app.
+        if (!showing && prefs(service).getInt(SLOWED_FROM, 0) > 0) slow(false);
         DeckController controller = service.controllerOrNull();
         PowerManager power = (PowerManager) service.getSystemService(Context.POWER_SERVICE);
         boolean screenOn = power == null || power.isInteractive();
-        if (!enabled(service) || controller == null || busy || !screenOn) {
+        if (!enabled(service) || controller == null || busy || !screenOn || testing) {
             if (!screenOn) hide();
-            reset();
+            if (!testing) reset();
             main.postDelayed(tick, TICK_MS);
             return;
         }
@@ -116,18 +144,37 @@ final class BurnInGuard {
             }
             long idle = reply.optLong("idleMs", 0);
             if (showing) {
-                if (idle < 1_500L) hide();
+                if (idle < 1_500L && !testing) hide();
                 main.postDelayed(tick, showing ? SHOWING_TICK_MS : TICK_MS);
                 return;
             }
             if (idle < BurnInPolicy.SAMPLE_AFTER_IDLE_MS) {
+                calmLamps(false);
                 lastMaps = new String[2];
                 unchangedSince = SystemClock.uptimeMillis();
                 main.postDelayed(tick, TICK_MS);
                 return;
             }
+            if (anyPicture(service)) {
+                if (idle >= BurnInPolicy.minutes(prefs(service).getInt(MINUTES, BurnInPolicy.DEFAULT_MINUTES_INDEX)) * 60_000L) show();
+                main.postDelayed(tick, showing ? SHOWING_TICK_MS : TICK_MS);
+                return;
+            }
+            // Our own soft glows settle first, so they never count as something moving.
+            boolean settled = lampsCalm;
+            calmLamps(true);
+            if (!settled) {
+                main.postDelayed(tick, LampGlow.SETTLE_MS + 500L);
+                return;
+            }
             sample(controller, idle);
         });
+    }
+
+    private boolean lampsCalm;
+    private void calmLamps(boolean on) {
+        lampsCalm = on;
+        LampGlow.calm(on, SystemClock.uptimeMillis());
     }
 
     private void sample(DeckController controller, long idle) {
@@ -181,6 +228,7 @@ final class BurnInGuard {
             try { windows.add(addWindow(display, style)); } catch (RuntimeException refused) {}
         }
         showing = !windows.isEmpty();
+        if (showing) { quiet(true); slow(true); pause(true); }
     }
 
     private View addWindow(Display display, int style) {
@@ -210,6 +258,13 @@ final class BurnInGuard {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, android.graphics.PixelFormat.TRANSLUCENT);
         params.setFitInsetsTypes(0);
         params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        if (testing) {
+            // Works without the accessibility service too: this window hears the buttons itself.
+            params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            root.setFocusableInTouchMode(true);
+            root.setOnKeyListener((v, code, event) -> { if (event.getAction() == KeyEvent.ACTION_UP) main.post(this::hide); return true; });
+            root.post(root::requestFocus);
+        }
         params.setTitle("Pocket_Tweak burn-in protection");
         ((WindowManager) window.getSystemService(Context.WINDOW_SERVICE)).addView(root, params);
         return root;
@@ -229,6 +284,84 @@ final class BurnInGuard {
         main.postDelayed(() -> { if (showing && root.isAttachedToWindow()) drift(root, clock); }, 30_000L);
     }
 
+    static final String MUTE = "mute", MUTED_AT = "mutedAt";
+    private int fade;
+
+    /**
+     * Silence while the screensaver is up, if wanted. Afterwards the sound waits half a second and
+     * then comes up step by step, so loud music doesn't startle anyone. The level is kept in the
+     * settings, so it also comes back if the app was stopped in between.
+     */
+    private void quiet(boolean on) {
+        android.media.AudioManager audio = (android.media.AudioManager) service.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return;
+        SharedPreferences p = prefs(service);
+        int stream = android.media.AudioManager.STREAM_MUSIC, saved = p.getInt(MUTED_AT, -1), run = ++fade;
+        try {
+            if (on) {
+                int now = audio.getStreamVolume(stream);
+                if (!p.getBoolean(MUTE, false) || saved >= 0 || now <= 0) return;
+                p.edit().putInt(MUTED_AT, now).apply();
+                audio.setStreamVolume(stream, 0, 0);
+                return;
+            }
+            if (saved < 0) return;
+            // Turned up by hand meanwhile: leave it alone.
+            if (audio.getStreamVolume(stream) > 0) { p.edit().remove(MUTED_AT).apply(); return; }
+            for (int step = 1; step <= saved; step++) {
+                int level = step;
+                main.postDelayed(() -> {
+                    if (fade != run) return;
+                    try { audio.setStreamVolume(stream, level, 0); } catch (RuntimeException refused) {}
+                    if (level == saved) p.edit().remove(MUTED_AT).apply();
+                }, 500L + 900L * step / saved);
+            }
+        } catch (RuntimeException refused) {
+            // Do not disturb can refuse volume changes; then the sound simply stays as it is.
+        }
+    }
+
+    static final String SLOW = "sixtyHz", SLOWED_FROM = "slowedFrom", PAUSE = "pauseApp", PAUSED = "pausedApp";
+
+    /** 60 Hz while nothing moves. The rate before is kept in the settings until it is back. */
+    private void slow(boolean on) {
+        DeckController controller = service.controllerOrNull();
+        SharedPreferences p = prefs(service);
+        if (controller == null || !controller.state.bridgeReady) return;
+        int before = p.getInt(SLOWED_FROM, 0);
+        UiState.ControlStatus rate = controller.state.controls.get("refresh_mode");
+        int want;
+        if (on) {
+            if (!p.getBoolean(SLOW, false) || before > 0 || rate == null || !rate.available || rate.value <= 60) return;
+            p.edit().putInt(SLOWED_FROM, rate.value).apply();
+            want = 60;
+        } else {
+            if (before <= 0) return;
+            want = before;
+        }
+        try {
+            controller.helperRequest("setting", new JSONObject().put("id", "refresh_mode").put("value", want), reply -> { if (!on && reply != null) p.edit().remove(SLOWED_FROM).apply(); });
+        } catch (Exception impossible) { /* keeps the rate */ }
+    }
+
+    private void pause(boolean on) {
+        DeckController controller = service.controllerOrNull();
+        SharedPreferences p = prefs(service);
+        String app = on ? controller == null ? "" : controller.state.mainPackage : p.getString(PAUSED, "");
+        if (app == null || app.isEmpty() || on && (!p.getBoolean(PAUSE, false) || !AppPause.allowed(app, home()))) return;
+        if (on) p.edit().putString(PAUSED, app).apply(); else p.edit().remove(PAUSED).apply();
+        new Thread(() -> {
+            try { RootShell.exec(on ? AppPause.pause(app, "p" + SystemClock.elapsedRealtime()) : AppPause.resume(app), "0"); }
+            catch (Exception noRoot) { android.util.Log.w("NovaDeck", "App pause: " + noRoot.getMessage()); }
+        }, "pockettweak-pause").start();
+    }
+
+    private String home() {
+        android.content.pm.ResolveInfo found = service.getPackageManager().resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return found == null || found.activityInfo == null ? "" : found.activityInfo.packageName;
+    }
+
     void hide() {
         boolean was = showing;
         showing = false;
@@ -236,7 +369,16 @@ final class BurnInGuard {
             try { ((WindowManager) view.getContext().getSystemService(Context.WINDOW_SERVICE)).removeView(view); } catch (RuntimeException ignored) {}
         }
         windows.clear();
+        if (testing) {
+            testing = false;
+            brightnessForTest(false);
+            return;
+        }
         if (was) {
+            quiet(false);
+            slow(false);
+            pause(false);
+            calmLamps(false);
             lastMaps = new String[2];
             unchangedSince = SystemClock.uptimeMillis();
             main.removeCallbacks(tick);

@@ -99,6 +99,10 @@ final class ThemeStore {
 
     static List<ThemePalette> all(Context context) {
         List<ThemePalette> themes = new ArrayList<>(ThemePalette.builtIns());
+        // A theme that is no longer offered stays in the list for as long as it is in use.
+        ThemePalette active = active(context);
+        if (active.builtIn && ThemePalette.find(themes, active.id) == null)
+            themes.add(active);
         themes.addAll(custom(context));
         return themes;
     }

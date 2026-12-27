@@ -195,7 +195,32 @@ final class HomeWidgets {
         }
     }
 
-    private static final MediaState media = new MediaState();
+    private static MediaState media = new MediaState();
+    private static final String SAMPLE_WEATHER = "{\"current\":{\"temperature_2m\":12,\"weather_code\":3,\"is_day\":1},"
+            + "\"daily\":{\"temperature_2m_max\":[14],\"temperature_2m_min\":[7]}}";
+    private static boolean sample;
+
+    /** Runs a drawing with a made-up song and weather in place of the real ones (main thread). */
+    static void withSample(android.graphics.Bitmap cover, Runnable drawing) {
+        MediaState real = media;
+        MediaState shown = new MediaState();
+        shown.allowed = true;
+        shown.playing = true;
+        shown.title = "Theme";
+        shown.artist = "annoanon.bandcamp.com";
+        shown.art = cover;
+        shown.duration = 273000;
+        shown.position = 161000;
+        shown.positionAt = android.os.SystemClock.elapsedRealtime();
+        media = shown;
+        sample = true;
+        try {
+            drawing.run();
+        } finally {
+            media = real;
+            sample = false;
+        }
+    }
     private static android.graphics.Bitmap lastRawArt, lastTrimmedArt;
     private static MediaSessionManager sessions;
     private static MediaSessionManager.OnActiveSessionsChangedListener sessionListener;
@@ -515,7 +540,7 @@ final class HomeWidgets {
 
     private static JSONObject weather(Context context) {
         try {
-            String body = prefs(context).getString("weatherJson", "");
+            String body = sample ? SAMPLE_WEATHER : prefs(context).getString("weatherJson", "");
             return body.isEmpty() ? null : new JSONObject(body);
         } catch (Exception broken) {
             return null;
@@ -527,14 +552,14 @@ final class HomeWidgets {
         JSONObject current = data == null ? null : data.optJSONObject("current");
         if (current == null)
             return coordinates(context) == null && !useLocation(context) ? "Weather" : "—°";
-        String place = useLocation(context) ? "Here" : shortPlace(placeName(context));
+        String place = sample ? "Berlin" : useLocation(context) ? "Here" : shortPlace(placeName(context));
         return Math.round(current.optDouble("temperature_2m")) + "° " + place;
     }
 
     private static String weatherDetail(Context context) {
-        if (!useLocation(context) && placeName(context).isEmpty())
+        if (!sample && !useLocation(context) && placeName(context).isEmpty())
             return "Choose a place in Settings";
-        if (useLocation(context) && context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (!sample && useLocation(context) && context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED)
             return "Location access is off";
         JSONObject data = weather(context);

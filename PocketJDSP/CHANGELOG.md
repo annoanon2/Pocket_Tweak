@@ -5,6 +5,12 @@ All notable changes to RetroidJamesDSP will be documented in this file.
 The project version is independent from the upstream RootlessJamesDSP version. The
 upstream base used for each RetroidJamesDSP release is recorded explicitly.
 
+## PocketJDSP 1.1 (2026)
+
+- New app icon, also as a round and a themed icon.
+- Switches and indicator lights match Pocket_Tweak 1.2.
+- Pocket_Tweak can offer the update when a newer version is bundled.
+
 ## PocketJDSP 1.0.0 (fork by annoanon2, 2026)
 
 PocketJDSP is a modified version of RetroidJamesDSP 1.0.0-rj1.6.14. Changes made for Pocket_Tweak:

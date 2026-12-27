@@ -180,61 +180,89 @@ final class ThemePalette {
     /** The original DuoDash Nothing look, kept exactly. */
     static final ThemePalette NOTHING = new ThemePalette(DEFAULT_ID, "Nothing", true, 0xff000000,
             0xff1a1a1a, 0xffffffff, 0xffffffff, 0xffd71921, 0xff222222, 0xff2e2e2e, 0xff3d3d3d,
-            0xff262626, 0xff9a9a9a, 0xff5e5e5e, 0xff000000, 0xff555555, 0xffff4b52);
+            0xff262626, 0xff9a9a9a, 0xff5e5e5e, 0xff000000, 0xff555555, 0xffff4b52).variant(DEFAULT_ID, "Dark");
 
     private static final List<ThemePalette> BUILT_IN = Collections.unmodifiableList(List.of(
             NOTHING,
-            derive("nothing_light", "Nothing Light", true, 0xfff2f2f2, 0xffffffff, 0xff111111,
-                    0xff111111, 0xffd71921),
-            derive("glyph_amber", "Glyph Amber", true, 0xff000000, 0xff17130d, 0xfffff4e0,
-                    0xffffb547, 0xffff5a1f),
-            derive("phosphor", "Phosphor", true, 0xff000000, 0xff07150b, 0xffc8ffd4, 0xff3dff7a,
-                    0xffffd23d),
+            derive("nothing_light", "Nothing", true, 0xfff2f2f2, 0xffffffff, 0xff111111,
+                    0xff111111, 0xffd71921).variant(DEFAULT_ID, "Light"),
             derive("pocket_lcd", "Pocket LCD", true, 0xff9bbc0f, 0xff8bac0f, 0xff0f380f,
                     0xff0f380f, 0xffa8321e),
             derive("midnight", "Midnight", true, 0xff050a14, 0xff0f1a2e, 0xffe6eeff, 0xff7fb2ff,
                     0xffff4f70),
             derive("sakura", "Sakura", true, 0xff0e0a0c, 0xff21171c, 0xffffeaf2, 0xffffb0cc,
                     0xffff3d7f),
-            derive("synthwave", "Synthwave", true, 0xff0a0614, 0xff1b1030, 0xfff6eaff, 0xffff3fa4,
-                    0xff29e6ff),
-            // Frosted, see-through cards and solid pill sliders, after the RG DDS control panel.
             derive("liquid_glass", "Liquid Glass", true, STYLE_GLASS, 0xff0b1020, 0xff2a3142,
                     0xffffffff, 0xffffffff, 0xff34d399),
             // Like Liquid Glass, but the cards are milky frosted panes with a soft haze.
             derive("frosted_glass", "Frosted Glass", true, STYLE_FROST, 0xff1b2330, 0xff3b4658,
                     0xffffffff, 0xffffffff, 0xff7dd3fc),
-            // Console colourways.
             derive("family", "Family", true, 0xfff1ebdc, 0xfffbf7ee, 0xff4a1018, 0xff9b1b2a,
                     0xffc99a1e),
             derive("super", "Super", true, 0xffcfcfd6, 0xffe6e6ec, 0xff26243a, 0xff5546a6,
                     0xffd33a3a).variant("super", "US"),
-            // The European console: the same greys with the four coloured buttons.
             derive("super_eu", "Super", true, 0xffd2d2d8, 0xffe8e8ec, 0xff2b2b33, 0xff44444f,
                     0xffd8242b).rainbow(0xffd8242b, 0xfff2c200, 0xff1f9e4a, 0xff2a62c9).variant("super", "EU"),
             derive("advance", "Advance", true, 0xff17123f, 0xff272062, 0xffeceaff, 0xffa59cff,
                     0xff7ee0d0),
-            // Handheld shell colourways: smoky see-through purple, a 16-bit grey, and ice blue.
+            derive("ice_blue", "Ice Blue", true, STYLE_GLASS, 0xff07131f, 0xff1e3a52, 0xffffffff,
+                    0xffaee9ff, 0xffffd166),
+            // The soft, hazy blue of early-2000s chrome and flip phones.
+            derive("y2k", "Y2K", true, 0xffc4d3ec, 0xffe4ecf8, 0xff1e3157, 0xff5c88cf, 0xff7d90b5),
+            derive("bubblegum", "Bubblegum", true, 0xfff9dbe7, 0xfffdebf2, 0xff4a1f33, 0xffff5fa2,
+                    0xff5cc8f2),
+            derive("sand", "Sand", true, 0xffd6d0b8, 0xffe4dfca, 0xff4b473d, 0xff57534a, 0xffa8553e),
+            derive("mint", "Mint", true, 0xff0f1f1b, 0xff17302a, 0xffe6fff6, 0xff5cf2c0, 0xffffd36e),
+            derive("redline", "Redline", true, 0xff000000, 0xff1a0709,
+                    0xffffeeec, 0xffff2a35, 0xffffa24d),
+            derive("volt", "Volt", true, 0xff0f1113, 0xff1d2125,
+                    0xffeef2f4, 0xffc8ff3d, 0xffff5a36),
+            derive("copper", "Copper", true, 0xff0c1413, 0xff182725,
+                    0xfff6e8da, 0xffe58d50, 0xff4fc3a1),
+            derive("forest", "Forest", true, 0xff0d1510, 0xff1b2a20,
+                    0xfff0f4e4, 0xffc9dc6c, 0xffe58f3f),
+            // Every control in its own northern-light colour.
+            derive("aurora", "Aurora", true, 0xff050d18, 0xff0f2030,
+                    0xffeafaff, 0xff6fe9d0, 0xffb08cff).rainbow(0xff5ef2b8, 0xff4cc9f0, 0xffa58bff, 0xffff7ac6),
+            derive("arctic", "Arctic", true, 0xffe0eff4, 0xfff7fcfe, 0xff10323d,
+                    0xff00b8d9, 0xffff6b4a),
+            derive("bee", "B.E.E", true, 0xfff4c300, 0xffffd736, 0xff151515,
+                    0xff151515, 0xffd7261e),
+            // Takes its colours from the cover in the media player (AlbumTheme); these until one plays.
+            derive("album", "Adaptive", true, 0xff101016, 0xff20202c, 0xfff4f4fa, 0xffb7a8ff, 0xffff8a65)));
+
+    /** No longer offered, but whoever uses one keeps it, and saved configurations still find it. */
+    private static final List<ThemePalette> RETIRED = Collections.unmodifiableList(List.of(
+            derive("glyph_amber", "Glyph Amber", true, 0xff000000, 0xff17130d, 0xfffff4e0,
+                    0xffffb547, 0xffff5a1f),
+            derive("phosphor", "Phosphor", true, 0xff000000, 0xff07150b, 0xffc8ffd4, 0xff3dff7a,
+                    0xffffd23d),
+            derive("synthwave", "Synthwave", true, 0xff0a0614, 0xff1b1030, 0xfff6eaff, 0xffff3fa4,
+                    0xff29e6ff),
             derive("clear_purple", "Clear Purple", true, STYLE_FROST, 0xff1b1030, 0xff4a2f7a,
                     0xffffffff, 0xffd2bcff, 0xff7cffb2),
             derive("sixteen_bit", "16-Bit", true, 0xff2c2a33, 0xff3c3946, 0xffe9e6f2, 0xffb9b2d9,
                     0xff8f6fe0),
-            derive("ice_blue", "Ice Blue", true, STYLE_GLASS, 0xff07131f, 0xff1e3a52, 0xffffffff,
-                    0xffaee9ff, 0xffffd166),
-            // Fun ones.
-            derive("y2k", "Y2K", true, 0xffc8ccd2, 0xffe3e7ec, 0xff1b2730, 0xff00b8d9, 0xff5f6f80),
-            derive("bubblegum", "Bubblegum", true, 0xfff9dbe7, 0xfffdebf2, 0xff4a1f33, 0xffff5fa2,
-                    0xff5cc8f2),
             derive("vapor", "Vapor", true, 0xff1c1033, 0xff2c1a4c, 0xfff4e9ff, 0xffff71ce, 0xff01cdfe),
-            // NieR-style sand: warm beige paper, dark taupe selections, a touch of rust.
-            derive("sand", "Sand", true, 0xffd6d0b8, 0xffe4dfca, 0xff4b473d, 0xff57534a, 0xffa8553e),
-            derive("mint", "Mint", true, 0xff0f1f1b, 0xff17302a, 0xffe6fff6, 0xff5cf2c0, 0xffffd36e),
             derive("sunset", "Sunset", true, 0xff24121b, 0xff3a1d2b, 0xffffeef2, 0xffff8a5c, 0xffffd166),
-            // Takes its colours from the cover in the media player (AlbumTheme); these until one plays.
-            derive("album", "Adaptive", true, 0xff101016, 0xff20202c, 0xfff4f4fa, 0xffb7a8ff, 0xffff8a65),
-            // Experimental text-mode look: monospace type, character sliders, terminal boxes.
             derive("ascii", "ASCII", true, STYLE_ASCII, 0xff000000, 0xff0a0a0a, 0xffe8e8e8,
                     0xffffb000, 0xff00e5ff)));
+
+    /** The logo's red, for the indicator lights. */
+    static final int INDICATOR = 0xffff2a35;
+
+    /**
+     * Indicator light colour: the theme's colour for "on". Where that is black, white or grey, its
+     * accent; the Nothing red shines as the logo's red.
+     */
+    static int indicator(int active, int accent) {
+        return coloured(active) ? active : coloured(accent) && accent != NOTHING.accent ? accent : INDICATOR;
+    }
+
+    private static boolean coloured(int colour) {
+        int r = colour >> 16 & 255, g = colour >> 8 & 255, b = colour & 255;
+        return Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 24;
+    }
 
     static List<ThemePalette> builtIns() {
         return BUILT_IN;
@@ -242,6 +270,9 @@ final class ThemePalette {
 
     static ThemePalette builtIn(String id) {
         for (ThemePalette palette : BUILT_IN)
+            if (palette.id.equals(id))
+                return palette;
+        for (ThemePalette palette : RETIRED)
             if (palette.id.equals(id))
                 return palette;
         return null;

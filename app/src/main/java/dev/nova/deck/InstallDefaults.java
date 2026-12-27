@@ -13,7 +13,10 @@ final class InstallDefaults {
 
     static void initialize(Context context) {
         SharedPreferences state = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (state.contains(INITIALIZED)) return;
+        if (state.contains(INITIALIZED)) {
+            applySettingsInside(context, state);
+            return;
+        }
         SharedPreferences ui = context.getSharedPreferences("ui", Context.MODE_PRIVATE);
         SharedPreferences profiles = context.getSharedPreferences("display_profiles", Context.MODE_PRIVATE);
         SharedPreferences setup = context.getSharedPreferences("setup_readiness", Context.MODE_PRIVATE);
@@ -42,6 +45,31 @@ final class InstallDefaults {
                 .apply();
         }
         marker.apply();
+        applySettingsInside(context, state);
+    }
+
+    /**
+     * Settings that were exported into this APK. They are used until setup has been finished once, because a
+     * reset opens the app again by itself, before the copy with the settings gets installed over it.
+     */
+    private static void applySettingsInside(Context context, SharedPreferences state) {
+        if (SetupReadiness.hasCompletedSetup(context)) return;
+        String settings = ConfigApk.read(new java.io.File(context.getApplicationInfo().sourceDir));
+        if (settings == null || state.getInt(APPLIED, 0) == settings.hashCode()) return;
+        try {
+            ConfigBackup.restore(context, settings);
+            state.edit().putBoolean(INITIALIZED, true).putBoolean(APPLY_PROFILE_TEMPLATE, true)
+                .putBoolean(CAME_WITH_SETTINGS, true).putInt(APPLIED, settings.hashCode()).apply();
+        } catch (Exception damaged) {
+            android.util.Log.w("NovaDeck", "Settings in this copy: " + damaged.getMessage());
+        }
+    }
+
+    private static final String APPLIED = "applied_settings";
+    private static final String CAME_WITH_SETTINGS = "came_with_settings";
+    /** This copy was exported with settings inside, and they are in use. */
+    static boolean cameWithSettings(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(CAME_WITH_SETTINGS, false);
     }
 
     static boolean profileTemplateEnabled(Context context) {

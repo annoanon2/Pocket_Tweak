@@ -114,11 +114,11 @@ final class Hotkeys {
         String base = action.replaceAll("\\d+$", "");
         if (base.equals(BRIGHTER) || base.equals(DIMMER)) {
             // Every connected screen, kept at the same level (the main screen's, plus the step).
-            int step = (base.equals(BRIGHTER) ? 1 : -1) * brightnessStep(ui);
+            float next = BrightnessSteps.next(state.exactMain(), base.equals(BRIGHTER) ? 1 : -1, brightnessStep(ui));
             if (state.externalConnected)
-                controller.setBoth(state.main + step);
+                controller.stepBoth(next);
             else
-                controller.setMain(state.main + step);
+                controller.stepMain(next);
             HotkeyTips.hotkeyUsed(context);
             return true;
         }

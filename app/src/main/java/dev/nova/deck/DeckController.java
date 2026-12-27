@@ -24,7 +24,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         default void externalAttached(){}
         /** Hold a widget: the size sheet. */
         default void controlOptions(String key,String id){}
-        void performControl(String id); void displayTargetChanged(); void openConnectionSettings(); void openControlSettings(String id);
+        void performControl(String id); default void closeSheet(){} default void addWidgets(){} void displayTargetChanged(); void openConnectionSettings(); void openControlSettings(String id);
         void networkAvailable(); void networkUnavailable();
         void message(String text);
     }
@@ -95,6 +95,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         state.showHeaderHz=uiPrefs.getBoolean("showHeaderHz",true);
         state.showHeaderWifi=uiPrefs.getBoolean("showHeaderWifi",true);
         state.showHeaderClock=uiPrefs.getBoolean("showHeaderClock",true);
+        state.showHeaderPower=uiPrefs.getBoolean("showHeaderPower",true);
         state.refreshToggleChosen=uiPrefs.getBoolean("refreshToggleChosen",false);
         state.performanceChangesAllowed=uiPrefs.getBoolean("performanceChangesAllowed",false);
         state.cpuMetricMode=MetricModePolicy.normalize(uiPrefs.getString(MetricModePolicy.CPU_PREF,MetricModePolicy.USAGE));
@@ -124,7 +125,9 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         if(open)poll();
     }
     public void windowChanged(){main.removeCallbacks(windowPoll);main.postDelayed(windowPoll,250);}
+    private boolean focusWanted;
     public void controllerFocus(boolean enabled){
+        focusWanted=enabled;
         if(!running||!state.bridgeReady)return;
         int display=panelWindowDisplayId();
         io.execute(()->{
@@ -152,9 +155,11 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     private void request(String command,JSONObject arguments,boolean action) { request(command,arguments,action,null,null); }
     /** Sends a helper request off the main thread; the result (or null on failure) comes back on the main thread. */
     /** A setup preset: replaces the current dashboard's controls and sizes. */
-    public void applyPresetLayout(String order,String hidden,String sizes){
+    public void applyPresetLayout(String order,String hidden,String sizes){applyPresetLayout(order,hidden,sizes,"");}
+    /** @param cells exact widget places of a layout the user saved, or empty */
+    public void applyPresetLayout(String order,String hidden,String sizes,String cells){
         state.controlOrder=ControlLogic.cleanOrder(order);state.hiddenControls=ControlLogic.cleanHidden(hidden);
-        state.wideControls="";state.smallControls="";state.controlSizes=ControlSizePolicy.normalizeSizes(sizes);state.controlGaps="";profiles.gaps(profileKey,"");
+        state.wideControls="";state.smallControls="";state.controlSizes=ControlSizePolicy.normalizeSizes(sizes);state.controlGaps="";profiles.gaps(profileKey,"");saveCells(profileKey,WidgetGrid.normalize(cells));
         profiles.replaceLayout(profileKey,state.controlOrder,state.hiddenControls,"",state.pinnedApps);
         profiles.actionSizes(profileKey,"","",state.controlSizes);
         render();
@@ -201,6 +206,12 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     }
     private void poll() {
         if(!running||pollInFlight)return;
+        if(!Features.on(context,Features.SYSTEM)){
+            // Display & performance is switched off: behave as if there were no helper.
+            state.bridgeReady=false;state.connection="Display & performance is off";
+            state.externalConnected=Arrays.stream(displays.getDisplays()).anyMatch(d->d.getDisplayId()!=0);
+            render();return;
+        }
         pollInFlight=true;
         io.execute(()->{
             BridgeStatusPoll.Result<JSONObject> result=bridge.pollStatus();
@@ -236,6 +247,8 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
             state.bridgeReady=true;BridgeActivationService.helperReady=true;
             // Connected: any leftover pairing notification (keypad, retry hint) has done its job.
             if(!wasReady)BridgeActivationService.clearPairingNotification(context);
+            // Right after setup the dashboard opens before the helper answers: ask again now.
+            if(!wasReady&&focusWanted&&panelOpen)controllerFocus(true);
             if(DeckAccessibilityService.connected!=null)DeckAccessibilityService.connected.nativeGamepad=status.optBoolean("gamepadMonitor");
             configureShortcuts();
             JSONArray screens=status.getJSONArray("displays");
@@ -303,6 +316,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
                 applyProfile();
                 if(!identity.isEmpty()&&savedName==null&&offeredNames.add(identity))promptName(false);
             } else if(SystemClock.uptimeMillis()-lastEdit>1200) {
+                float exact=(float)status.optDouble("mainExact",-1);state.mainFine=exact>0&&exact<BrightnessSteps.FINE_BELOW-.05f?exact:-1;
                 int currentMain=ControlLogic.percent(status.optInt("main",state.main),true), currentVolume=state.volumeMuted?state.volume:currentVolume();
                 if(currentMain!=state.main||(!state.volumeMuted&&currentVolume!=state.volume)){
                     state.main=currentMain;if(!state.volumeMuted)state.volume=currentVolume;
@@ -409,7 +423,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     }
     private void applyMain() {
         if(state.bridgeReady) {
-            try {request("main",new JSONObject().put("percent",state.main),false);}catch(Exception ignored) { }
+            try {request("main",new JSONObject().put("percent",(double)state.exactMain()),false);}catch(Exception ignored) { }
         } else {state.feedback="Reconnect system controls to adjust the main screen";render();}
     }
     private void applyMainPreview(){
@@ -467,7 +481,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         if(snapshot==null||!key.equals(profileKey)||!key.equals(snapshot.profileKey))return false;
         state.controlOrder=ControlLogic.cleanOrder(snapshot.order);state.hiddenControls=ControlLogic.cleanHidden(snapshot.hidden);
         state.wideControls=ControlLogic.cleanHidden(snapshot.wide);state.smallControls=ControlLogic.cleanHidden(snapshot.small);
-        state.controlSizes=ControlSizePolicy.normalizeSizes(snapshot.sizes);
+        state.controlSizes=ControlSizePolicy.normalizeSizes(snapshot.sizes);state.controlGaps=snapshot.gaps;state.controlCells=WidgetGrid.normalize(snapshot.cells);
         state.pinnedApps.clear();state.pinnedApps.addAll(snapshot.copyPinnedApps());
         state.cpuMetricMode=MetricModePolicy.normalize(snapshot.cpuMode);state.gpuMetricMode=MetricModePolicy.normalize(snapshot.gpuMode);
         profiles.restoreEditLayout(key,snapshot);
@@ -479,25 +493,31 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     private void cycleFpsScreen(){state.fpsScreen=state.fpsScreen.equals("main")?"upper":"main";profiles.fpsScreen(profileKey,state.fpsScreen);render();}
     @Override public void control(String id){
         android.util.Log.i("NovaDeck","Control tapped: "+id);
+        // The limit is Pocket_Charge's own, at whatever level is set there.
+        if(id.equals("charge_limit")){host.performControl("charging");return;}
         switch(id){case "clear_recents":if(!state.bridgeReady){host.openConnectionSettings();return;}request("clear_recents",null,true);return;case "swap":swap();return;case "up":moveUp();return;case "down":moveDown();return;case "refresh_toggle":toggleRefresh();return;case "fps_cycle":cycleFpsScreen();return;case "black_main":toggleScreenOff();return;case "black_upper":if(!state.externalConnected||!state.bridgeReady){host.message("Connect an upper display first");return;}state.upperBlack=!state.upperBlack;lastEdit=SystemClock.uptimeMillis();applyUpper();render();return;}
-        if(Arrays.asList("wifi","bluetooth","rotation","dnd","charging","charge_limit","led","keep_awake","force_landscape","game_assistant","airplane","battery_saver","night","dark","inversion","location","screenrecord","controller_mouse",RefreshTogglePolicy.CONTROL_ID).contains(id)){
+        if(Arrays.asList("wifi","bluetooth","rotation","dnd","charge_limit","led","keep_awake","force_landscape","game_assistant","airplane","battery_saver","night","dark","inversion","location","screenrecord","controller_mouse",RefreshTogglePolicy.CONTROL_ID).contains(id)){
             if(!state.bridgeReady){host.openConnectionSettings();return;}
             UiState.ControlStatus current=state.controls.get(id);
             if(current==null||!current.available){host.message("This toggle is unavailable on this firmware");return;}
             // Flip the tile straight away; the real state takes over once Android catches up.
             boolean target=!current.active;
             holdToggle(id,target);current.active=target;render();
-            try{request("control",new JSONObject().put("id",id).put("enabled",target),true);}catch(Exception ignored){}return;
+            try{request("control",new JSONObject().put("id",id).put("enabled",target).put("target",ScreenshotOptions.target(context)),true);}catch(Exception ignored){}return;
         }
         host.performControl(id);
     }
+    @Override public void stepMain(float percent){setMain(BrightnessSteps.whole(percent));fine(percent);}
+    @Override public void stepBoth(float percent){setBoth(BrightnessSteps.whole(percent));fine(percent);}
+    /** Set after the whole number; the change is only sent a moment later, so it goes out with it. */
+    private void fine(float percent){state.mainFine=percent<BrightnessSteps.FINE_BELOW?percent:-1;render();}
     @Override public void setMain(int percent) {
-        lastEdit=SystemClock.uptimeMillis();state.main=ControlLogic.percent(percent,true);save();render();
+        state.mainFine=-1;lastEdit=SystemClock.uptimeMillis();state.main=ControlLogic.percent(percent,true);save();render();
         if(mainChange!=null)main.removeCallbacks(mainChange);
         mainChange=this::applyMain;main.postDelayed(mainChange,70);
     }
     @Override public void previewMain(int percent){
-        lastEdit=SystemClock.uptimeMillis();state.main=ControlLogic.percent(percent,true);save();render();
+        state.mainFine=-1;lastEdit=SystemClock.uptimeMillis();state.main=ControlLogic.percent(percent,true);save();render();
         if(mainChange!=null)main.removeCallbacks(mainChange);
         mainChange=this::applyMainPreview;main.postDelayed(mainChange,30);
     }
@@ -520,7 +540,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         int min=streamVolumeMinimum(),max=streamVolumeMaximum();
         if(FineVolume.active(context)){
             // Fine volume: the step is exactly what Settings says (2 % means 2 %).
-            int now=currentVolume();int target=Math.max(0,Math.min(100,now+direction*Math.max(1,step)));
+            int now=currentVolume();int target=VolumeStepPolicy.fineStep(now,direction,step);
             if(target!=now)setVolume(target);return;
         }
         int now=audio.getStreamVolume(AudioManager.STREAM_MUSIC);
@@ -529,13 +549,13 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     }
     @Override public void setBoth(int percent){
         state.upperBlack=false;
-        int value=ControlLogic.percent(percent,true);
+        int value=ControlLogic.percent(percent,true);state.mainFine=-1;
         lastEdit=SystemClock.uptimeMillis();state.main=value;state.upper=value;state.both=value;save();render();
         if(mainChange!=null)main.removeCallbacks(mainChange);if(upperChange!=null)main.removeCallbacks(upperChange);
         mainChange=this::applyMain;upperChange=this::applyUpper;main.postDelayed(mainChange,70);main.postDelayed(upperChange,30);
     }
     @Override public void previewBoth(int percent){
-        state.upperBlack=false;int value=ControlLogic.percent(percent,true);lastEdit=SystemClock.uptimeMillis();state.main=value;state.upper=value;state.both=value;save();render();
+        state.upperBlack=false;state.mainFine=-1;int value=ControlLogic.percent(percent,true);lastEdit=SystemClock.uptimeMillis();state.main=value;state.upper=value;state.both=value;save();render();
         if(mainChange!=null)main.removeCallbacks(mainChange);if(upperChange!=null)main.removeCallbacks(upperChange);
         mainChange=this::applyMainPreview;upperChange=this::applyUpper;main.postDelayed(mainChange,30);main.postDelayed(upperChange,30);
     }
@@ -555,6 +575,14 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         if(stableIdentity==null||stableIdentity.isEmpty()||name==null||name.trim().isEmpty())return;
         profiles.name(stableIdentity,name);if(identity.equals(stableIdentity)){state.profile=profiles.name(stableIdentity);render();}
     }
+    /** Settings switched the system controls on or off: hand the screens back before letting go. */
+    public void systemFeatureChanged(boolean on){
+        if(!on&&state.bridgeReady)io.execute(()->{
+            try{bridge.request("refresh_policy",new JSONObject().put("maintain",false));}catch(Exception ignored){}
+            try{bridge.request("reset",null);}catch(Exception ignored){}
+        });
+        poll();
+    }
     public void refreshConnection(){if(running)poll();}
     private void promptName(boolean rename){
         String namedIdentity=identity;
@@ -565,6 +593,8 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         });
     }
     @Override public void editControls(){host.showEditor();}
+    @Override public void closeSheet(){host.closeSheet();}
+    @Override public void addWidgets(){host.addWidgets();}
     public String layoutKey(){return profileKey;}
     public void systemUiShadeFocused(int displayId,java.util.function.Consumer<Boolean> callback){
         if(callback==null)return;
@@ -756,7 +786,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         ControlSizePolicy.Sizes sizes=ControlSizePolicy.resize(id,state.smallControls,state.wideControls,state.controlSizes,state.actionColumns,grow);
         if(!sizes.changed)return false;
         state.smallControls=sizes.small;state.wideControls=sizes.wide;state.controlSizes=sizes.explicit;
-        profiles.actionSizes(key,sizes.small,sizes.wide,sizes.explicit);render();return true;
+        profiles.actionSizes(key,sizes.small,sizes.wide,sizes.explicit);fitCell(key,id);render();return true;
     }
     @Override public void controlOptions(String key,String id){host.controlOptions(key,id);}
     @Override public boolean setControlSize(String key,String id,int width,int height){
@@ -764,14 +794,41 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         ControlSizePolicy.Sizes sizes=ControlSizePolicy.set(id,state.smallControls,state.wideControls,state.controlSizes,width,height);
         if(!sizes.changed)return false;
         state.smallControls=sizes.small;state.wideControls=sizes.wide;state.controlSizes=sizes.explicit;
-        profiles.actionSizes(key,sizes.small,sizes.wide,sizes.explicit);render();return true;
+        profiles.actionSizes(key,sizes.small,sizes.wide,sizes.explicit);fitCell(key,id);render();return true;
     }
     @Override public boolean resizeControlHeight(String key,String id,boolean grow){
         if(!key.equals(profileKey)||!ControlLogic.action(id))return false;
         ControlSizePolicy.Sizes sizes=ControlSizePolicy.resizeHeight(id,state.smallControls,state.wideControls,state.controlSizes,state.actionColumns,grow);
         if(!sizes.changed)return false;
         state.smallControls=sizes.small;state.wideControls=sizes.wide;state.controlSizes=sizes.explicit;
-        profiles.actionSizes(key,sizes.small,sizes.wide,sizes.explicit);render();return true;
+        profiles.actionSizes(key,sizes.small,sizes.wide,sizes.explicit);fitCell(key,id);render();return true;
+    }
+    private void saveCells(String key,String cells){if(cells.equals(state.controlCells))return;state.controlCells=cells;profiles.cells(key,cells);}
+    /** Goes back to widgets that flow in order, for a reset. */
+    public void clearCells(String key){if(key.equals(profileKey))saveCells(key,"");}
+    private List<WidgetGrid.Cell> shownCells(){
+        Set<String> hidden=new java.util.HashSet<>(Arrays.asList(state.hiddenControls.split(",")));List<WidgetGrid.Cell> shown=new ArrayList<>();
+        for(WidgetGrid.Cell cell:WidgetGrid.parse(state.controlCells))if(!hidden.contains(cell.id))shown.add(cell);
+        return shown;
+    }
+    /** After a size was chosen in a menu: the widget takes that size at its place and the others make room. */
+    private void fitCell(String key,String id){
+        List<WidgetGrid.Cell> shown=shownCells();WidgetGrid.Cell cell=WidgetGrid.find(shown,id);if(cell==null)return;
+        int[] size=ControlSizePolicy.current(id,state.smallControls,state.wideControls,state.controlSizes,state.actionColumns);int w=Math.min(WidgetGrid.COLUMNS,size[0]*4);
+        saveCells(key,WidgetGrid.encode(WidgetGrid.keepHidden(WidgetGrid.closeEmptyRows(WidgetGrid.place(shown,new WidgetGrid.Cell(id,Math.min(cell.x,WidgetGrid.COLUMNS-w),cell.y,w,size[1]))),WidgetGrid.parse(state.controlCells))));
+    }
+    @Override public void setWidgetCells(String key,List<WidgetGrid.Cell> shown){
+        if(!key.equals(profileKey))return;
+        List<WidgetGrid.Cell> cells=WidgetGrid.closeEmptyRows(shown);
+        saveCells(key,WidgetGrid.encode(WidgetGrid.keepHidden(cells,WidgetGrid.parse(state.controlCells))));
+        // Sizes and order follow, so everything that reads them (icon-only tiles, menus, an older version) still fits.
+        for(WidgetGrid.Cell cell:cells){
+            ControlSizePolicy.Sizes sizes=ControlSizePolicy.set(cell.id,state.smallControls,state.wideControls,state.controlSizes,Math.round(cell.w/4f),cell.h);
+            state.smallControls=sizes.small;state.wideControls=sizes.wide;state.controlSizes=sizes.explicit;
+        }
+        profiles.actionSizes(key,state.smallControls,state.wideControls,state.controlSizes);
+        state.controlOrder=ControlLogic.cleanOrder(WidgetGrid.order(state.controlOrder,cells));profiles.layout(key,state.controlOrder,state.hiddenControls);
+        state.controlGaps="";profiles.gaps(key,"");render();
     }
     @Override public void leaveGap(String key,String id){
         if(!key.equals(profileKey)||!ControlLogic.action(id))return;
@@ -830,7 +887,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     }
     public void actionColumns(String key,int columns){
         if(!key.equals(profileKey))return;
-        state.actionColumns=ControlLogic.actionColumns(columns);profiles.actionColumns(key,state.actionColumns);render();
+        saveCells(key,"");state.actionColumns=ControlLogic.actionColumns(columns);profiles.actionColumns(key,state.actionColumns);render();
     }
     public void showBatteryTime(boolean show){
         state.showBatteryTime=show;context.getSharedPreferences("ui",Context.MODE_PRIVATE).edit().putBoolean("showBatteryTime",show).apply();render();
@@ -838,6 +895,17 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     private void setWifiConnected(boolean connected){main.post(()->{if(!running||state.wifiConnected==connected)return;state.wifiConnected=connected;render();if(connected)host.networkAvailable();else host.networkUnavailable();});}
     public void showHeaderHz(boolean show){showHeaderPreference("showHeaderHz",show);state.showHeaderHz=show;render();}
     public void showHeaderWifi(boolean show){showHeaderPreference("showHeaderWifi",show);state.showHeaderWifi=show;render();}
+    public void showHeaderPower(boolean show){showHeaderPreference("showHeaderPower",show);state.showHeaderPower=show;render();}
+    private volatile boolean powerSampling;
+    /** Charger and battery watts for the status bar, read off the main thread while the dashboard is open. */
+    private void samplePower(){
+        if(!panelOpen||!state.showHeaderPower||powerSampling)return;
+        powerSampling=true;
+        new Thread(()->{
+            PowerNodes.Reading reading=PowerNodes.read();
+            main.post(()->{powerSampling=false;state.inputW=reading.input;state.batteryFlowW=reading.battery;});
+        },"pockettweak-power").start();
+    }
     public void showHeaderClock(boolean show){showHeaderPreference("showHeaderClock",show);state.showHeaderClock=show;render();}
     private void showHeaderPreference(String key,boolean show){context.getSharedPreferences("ui",Context.MODE_PRIVATE).edit().putBoolean(key,show).apply();}
     public void updateLayout(String key,String order,String hidden){
@@ -857,6 +925,8 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     }
     @Override public void moveControl(String key,String from,String to){
         if(!key.equals(profileKey)||from==null||to==null||from.equals(to))return;
+        List<WidgetGrid.Cell> shown=shownCells();WidgetGrid.Cell moving=WidgetGrid.find(shown,from),target=WidgetGrid.find(shown,to);
+        if(moving!=null&&target!=null){setWidgetCells(key,WidgetGrid.place(shown,moving.at(Math.min(target.x,WidgetGrid.COLUMNS-moving.w),target.y)));return;}
         updateLayout(key,ControlLogic.moveOrder(state.controlOrder,from,to),state.hiddenControls);
     }
     @Override public void replaceControl(String key,String oldId,String newId){replaceControl(key,oldId,newId,null);}
@@ -871,6 +941,8 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
         LinkedHashSet<String> wide=new LinkedHashSet<>(Arrays.asList(ControlLogic.cleanHidden(state.wideControls).split(",")));wide.remove(oldId);state.wideControls=String.join(",",wide);
         LinkedHashSet<String> small=new LinkedHashSet<>(Arrays.asList(ControlLogic.cleanHidden(state.smallControls).split(",")));small.remove(oldId);state.smallControls=String.join(",",small);
         state.controlSizes=ControlSizePolicy.removeSize(oldId,state.controlSizes);
+        List<WidgetGrid.Cell> cells=WidgetGrid.parse(state.controlCells);WidgetGrid.Cell place=WidgetGrid.find(cells,oldId);
+        if(place!=null){cells.removeIf(cell->cell.id.equals(oldId)||cell.id.equals(newId));cells.add(place.named(newId));saveCells(key,WidgetGrid.encode(cells));}
         state.pinnedApps.clear();state.pinnedApps.addAll(apps);
         state.controlOrder=ControlLogic.cleanOrder(layout[0]);state.hiddenControls=ControlLogic.cleanHidden(layout[1]);
         if(ControlCatalog.isApp(oldId)){
@@ -904,6 +976,7 @@ public final class DeckController implements DashboardActions, DisplayManager.Di
     private void sample() {
         if(SystemClock.uptimeMillis()-lastSample<1000)return;
         lastSample=SystemClock.uptimeMillis();
+        samplePower();
         Intent battery=context.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if(battery!=null) {
             state.battery=Math.round(100f*battery.getIntExtra(BatteryManager.EXTRA_LEVEL,0)/Math.max(1,battery.getIntExtra(BatteryManager.EXTRA_SCALE,100)));

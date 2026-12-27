@@ -23,6 +23,8 @@ public final class SharedDashboardLayout {
     public static final String SIZES = "sizes";
     /** Optional: removed controls that keep their space (0.9.0). */
     public static final String GAPS = "gaps";
+    /** Optional: exact places of the widgets (1.2). */
+    public static final String CELLS = "cells";
     public static final String ACTION_COLUMNS = "actionColumns";
     public static final String HORIZONTAL = "horizontal";
     public static final String COMPACT = "compact";
@@ -141,7 +143,7 @@ public final class SharedDashboardLayout {
 
     /** The persisted key used for a field after explicit migration. */
     public static String sharedFieldKey(String field) {
-        if (SMALL.equals(field)||SIZES.equals(field)||GAPS.equals(field)) return PREFIX + ":" + field;
+        if (SMALL.equals(field)||SIZES.equals(field)||GAPS.equals(field)||CELLS.equals(field)) return PREFIX + ":" + field;
         for (String candidate : FIELDS) if (candidate.equals(field)) return PREFIX + ":" + field;
         throw new IllegalArgumentException("Unknown dashboard layout field: " + field);
     }

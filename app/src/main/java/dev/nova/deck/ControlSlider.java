@@ -27,7 +27,13 @@ final class ControlSlider extends View {
         void valueCommitted(ControlSlider slider);
     }
     void setSideButton(boolean present) {
-        hasSideButton = present;
+        setSideRoom(present ? 40 : 0);
+    }
+    /** Room (dp) kept free on the right of a horizontal slider for the buttons that sit there. */
+    void setSideRoom(int width) {
+        hasSideButton = width > 0;
+        sideRoom = width;
+        invalidate();
     }
     private int dp(float value) {
         return ControlStyle.dp(getContext(), value);
@@ -52,6 +58,7 @@ final class ControlSlider extends View {
     private String unavailableDescription = "";
     private String contextLabel = "";
     private boolean hasSideButton;
+    private int sideRoom;
     private final Set<Integer> controllerAdjustmentKeys = new HashSet<>();
     private float touchStartX, touchStartY;
     private int touchStartValue;
@@ -78,6 +85,58 @@ final class ControlSlider extends View {
         setClickable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         setContentDescription(title + (subtitle.isEmpty() ? "" : " " + subtitle));
+    }
+
+    private long surge;
+    private float energy;
+    /** The sound comes back: the bar fills up from empty. */
+    void surge() {
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled() || dragging) return;
+        surge = android.os.SystemClock.uptimeMillis();
+        invalidate();
+    }
+    /** How full the bar is drawn right now; also keeps a surge going. */
+    private float shown() {
+        energy = 0;
+        if (surge == 0) return value / 100f;
+        long elapsed = android.os.SystemClock.uptimeMillis() - surge;
+        if (elapsed >= Surge.LENGTH_MS || dragging) {
+            surge = 0;
+            return value / 100f;
+        }
+        energy = Surge.strength(elapsed);
+        postInvalidateOnAnimation();
+        return Surge.front(elapsed, value / 100f);
+    }
+    interface FineChanged { void changed(float percent); }
+    /** Brightness only: presses near the bottom move by fractions of a percent. */
+    private FineChanged fine;
+    private float exact = -1;
+
+    void setFine(FineChanged next) { fine = next; }
+
+    /** The exact brightness behind the whole number on the slider. */
+    void setExact(float percent) {
+        float next = percent > 0 && percent < BrightnessSteps.FINE_BELOW ? percent : -1;
+        if (!dragging && next != exact) {
+            exact = next;
+            invalidate();
+        }
+    }
+
+    private String percentText() { return exact > 0 ? BrightnessSteps.text(exact) : Integer.toString(value); }
+
+    /** One press of the D-pad. */
+    private void press(int direction) {
+        if (fine == null) { changeValue(stepped(direction)); return; }
+        float now = exact > 0 ? exact : value, next = BrightnessSteps.next(now, direction, step());
+        if (next == now) return;
+        Haptics.slide(this);
+        value = Math.max(minimum, BrightnessSteps.whole(next));
+        exact = next < BrightnessSteps.FINE_BELOW ? next : -1;
+        mixed = false;
+        fine.changed(next);
+        invalidate();
     }
 
     void setValue(int next) {
@@ -238,7 +297,7 @@ final class ControlSlider extends View {
                 : Math.max(30, Math.min(64, width * .58f));
         track.set((width - trackWidth) / 2, 43, (width + trackWidth) / 2,
                 height - 35);
-        float fraction = value / 100f;
+        float fraction = shown();
         int alpha = available ? 255 : 110;
         switch (style) {
             case ControlStyle.SLIDER_LINE:
@@ -271,7 +330,7 @@ final class ControlSlider extends View {
         paint.setColor(available ? TEXT : MUTED);
         if (available) {
             paint.setTextSize((mixed ? 11.5f : glyphLook ? 13.5f : 15.5f) * fontScale);
-            String shown = mixed ? mixedMain + "/" + mixedUpper + "%" : value + "%";
+            String shown = mixed ? mixedMain + "/" + mixedUpper + "%" : percentText() + "%";
             float half = paint.measureText(shown) / 2, centre = width / 2;
             if (hasSideButton)
                 centre = Math.min(centre, width - 34 - half - 2);
@@ -297,7 +356,7 @@ final class ControlSlider extends View {
             paint.setColor(MUTED);
             canvas.drawText(subtitle, 9, middle + 9, paint);
         }
-        track.set(62, middle - 12.5f, Math.max(63, width - 10 - (hasSideButton ? 40 : 0)),
+        track.set(62, middle - 12.5f, Math.max(63, width - 10 - sideRoom),
                 middle + 12.5f);
         float pitch = 6.5f;
         String style = ControlStyle.sliderStyle();
@@ -320,7 +379,7 @@ final class ControlSlider extends View {
                     track.left + 2, middle + 1, paint);
             return;
         }
-        String reading = mixed ? mixedMain + "/" + mixedUpper + "%" : value + "%";
+        String reading = mixed ? mixedMain + "/" + mixedUpper + "%" : percentText() + "%";
         boolean glyphLook = ControlStyle.SLIDER_GLYPH.equals(style);
         paint.setTypeface(glyphLook ? ControlStyle.VALUE : ControlStyle.dot(getContext()));
         paint.setTextSize((glyphLook ? 11.5f : 12.5f) * fontScale);
@@ -331,8 +390,14 @@ final class ControlSlider extends View {
         boolean labelled = !contextLabel.isEmpty();
         float gridRight = track.right - readingSlot - 8;
         float top = labelled ? middle - .5f : middle - 9.75f;
-        float fraction = value / 100f;
-        switch (style) {
+        float fraction = shown();
+        boolean tall = height >= TALL;
+        if (tall) {
+            // A tall tile: the same slider, with every part of it stretched to the tile's height.
+            RectF bars = new RectF(track.left, labelled ? 26 : 14, gridRight, height - 14);
+            top = bars.top;
+            drawTall(canvas, bars, style, fraction, fontScale);
+        } else switch (style) {
             case ControlStyle.SLIDER_LINE:
                 drawLine(canvas, new RectF(track.left, labelled ? middle + 4 : middle - 2,
                         gridRight, labelled ? middle + 8 : middle + 2), false, fraction, value > 0, 255);
@@ -371,6 +436,39 @@ final class ControlSlider extends View {
         }
     }
 
+    /** From this height (dp) on, a horizontal slider fills its tile instead of drawing one thin strip. */
+    private static final float TALL = 74;
+
+    private void drawTall(Canvas canvas, RectF bars, String style, float fraction, float fontScale) {
+        switch (style) {
+            case ControlStyle.SLIDER_LINE:
+                drawLine(canvas, bars, false, fraction, value > 0, 255);
+                break;
+            case ControlStyle.SLIDER_PILL:
+                drawPill(canvas, bars, false, fraction, true, 255);
+                break;
+            case ControlStyle.SLIDER_GLYPH:
+                drawGlyphBar(canvas, bars, false, fraction, value > 0, 255);
+                break;
+            case ControlStyle.SLIDER_ASCII: {
+                float line = 13 * fontScale;
+                int rows = Math.max(1, (int) (bars.height() / line));
+                float first = bars.centerY() - rows * line / 2;
+                for (int row = 0; row < rows; row++)
+                    drawAscii(canvas, new RectF(bars.left, first + row * line, bars.right, first + (row + 1) * line), false, fraction,
+                            value > 0, 255, fontScale);
+                break;
+            }
+            default: {
+                float pitch = 6.5f;
+                int columns = Math.max(1, (int) Math.floor(bars.width() / pitch)), rows = Math.max(1, (int) Math.floor(bars.height() / pitch));
+                float first = bars.centerY() - rows * pitch / 2;
+                drawDotGrid(canvas, new RectF(bars.left, first, bars.left + columns * pitch, first + rows * pitch), columns, rows, false, fraction,
+                        value > 0, 255);
+            }
+        }
+    }
+
     /*
      * The Glyph look: a row (or column) of small capsules, like the light strips on the back of
      * a Nothing phone. Lit capsules glow softly; the leading capsule fades in by the remaining
@@ -381,14 +479,16 @@ final class ControlSlider extends View {
         float length = vertical ? area.height() : area.width();
         float thickness = vertical ? area.width() : area.height();
         // Horizontal: short strips along the track. Vertical: a stack of short bars, like a level meter.
-        float gap = vertical ? 3f : Math.max(3f, thickness * .55f);
-        float pitch = vertical ? Math.max(9f, thickness * .42f) : Math.max(thickness * 3.4f, 14f);
+        // Tall tiles keep the strips' width and spacing and only make them longer.
+        float strip = vertical ? thickness : Math.min(thickness, 6f);
+        float gap = vertical ? 3f : Math.max(3f, strip * .55f);
+        float pitch = vertical ? Math.max(9f, thickness * .42f) : Math.max(strip * 3.4f, 14f);
         int count = Math.max(4, (int) Math.floor((length + gap) / pitch));
         float segment = (length - gap * (count - 1)) / count;
         float filled = Math.max(0f, Math.min(1f, fraction)) * count;
         int on = fillColor(), off = ControlStyle.dotOff();
         float radius = Math.min(segment, thickness) / 2f;
-        float glowSize = Math.min(segment, thickness);
+        float glowSize = vertical ? Math.min(segment, thickness) : strip;
         RectF capsule = new RectF();
         for (int i = 0; i < count; i++) {
             float start = i * (segment + gap);
@@ -407,12 +507,24 @@ final class ControlSlider extends View {
                     color = ThemePalette.blend(off, on, glow);
                 }
             }
+            if (energy > 0 && glow > 0f) {
+                // Thin strips swell to about twice their height, tall ones only a little.
+                float swell = Surge.swell((i + .5f) / count, fraction, energy), more = swell * Math.min(3.5f, thickness * .5f);
+                if (vertical) capsule.inset(-more * .6f, -gap * .3f * swell);
+                else capsule.inset(-gap * .3f * swell, -more);
+            }
             tint(color, alpha);
             if (glow > 0f)
                 paint.setShadowLayer(glowSize * .9f, 0, 0,
                         ControlStyle.withAlpha(on, Math.round(150 * glow * alpha / 255f)));
-            canvas.drawRoundRect(capsule, radius, radius, paint);
+            float round = energy > 0 ? Math.min(capsule.width(), capsule.height()) / 2f : radius;
+            canvas.drawRoundRect(capsule, round, round, paint);
             paint.clearShadowLayer();
+        }
+        if (energy > 0 && lit) {
+            float place = fraction * length;
+            SoftGlow.draw(canvas, vertical ? area.centerX() : area.left + place, vertical ? area.bottom - place : area.centerY(),
+                    vertical ? 34 : 46, vertical ? 46 : 26, on, (ControlStyle.light() ? .18f : .42f) * energy);
         }
         paint.setAlpha(255);
     }
@@ -440,7 +552,10 @@ final class ControlSlider extends View {
         float kx = vertical ? line.centerX() : filled.right, ky = vertical ? filled.top : line.centerY();
         if (alpha >= 255 || lit) { // no knob on an unavailable slider
             tint(lit ? fillColor() : ControlStyle.dotOff(), alpha);
-            canvas.drawCircle(kx, ky, knob, paint);
+            if (!vertical && area.height() > 40) // a tall tile gets a tall handle
+                canvas.drawRoundRect(kx - knob * .6f, area.top, kx + knob * .6f, area.bottom, knob * .6f, knob * .6f, paint);
+            else
+                canvas.drawCircle(kx, ky, knob, paint);
         }
         paint.setAlpha(255);
     }
@@ -449,6 +564,8 @@ final class ControlSlider extends View {
     private void drawPill(Canvas canvas, RectF area, boolean vertical, float fraction,
             boolean enabled, int alpha) {
         float radius = Math.min(area.width(), area.height()) / 2f;
+        if (!vertical)
+            radius = Math.min(radius, 22f);
         paint.setStyle(Paint.Style.FILL);
         tint(ControlStyle.RAISED, alpha);
         canvas.drawRoundRect(area, radius, radius, paint);
@@ -466,7 +583,7 @@ final class ControlSlider extends View {
         }
         if (glyph == GLYPH_NONE)
             return;
-        float size = Math.min(area.width(), area.height()) * (vertical ? .5f : .56f);
+        float size = vertical ? Math.min(area.width(), area.height()) * .5f : Math.min(26f, Math.min(area.width(), area.height()) * .56f);
         float gx = vertical ? area.centerX() : area.left + radius;
         float gy = vertical ? area.bottom - radius : area.centerY();
         // Text colour over the empty part, accent where the fill covers it, split at the fill edge.
@@ -747,9 +864,10 @@ final class ControlSlider extends View {
             }
             return;
         }
-        if (bounded / 10 != value / 10)
-            Haptics.tick(this);
+        if (bounded / 5 != value / 5)
+            Haptics.slide(this);
         value = bounded;
+        exact = -1;
         mixed = false;
         if (preview && previewListener != null) {
             previewActive = true;
@@ -784,7 +902,7 @@ final class ControlSlider extends View {
         if ("volume".equals(subtitle)) {
             android.media.AudioManager audio = (android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
             if (audio != null && FineVolume.active(getContext()))
-                return Math.max(0, Math.min(100, value + direction * step()));
+                return VolumeStepPolicy.fineStep(value, direction, step());
             if (audio != null) {
                 int max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
                 int min = audio.getStreamMinVolume(android.media.AudioManager.STREAM_MUSIC);
@@ -808,7 +926,7 @@ final class ControlSlider extends View {
             if (direction != 0) {
                 controllerAdjustmentKeys.add(keyCode);
                 if (available)
-                    changeValue(stepped(direction));
+                    press(direction);
                 return true;
             }
             if (keyCode == KeyEvent.KEYCODE_MOVE_HOME || keyCode == KeyEvent.KEYCODE_MOVE_END) {
@@ -821,11 +939,11 @@ final class ControlSlider extends View {
         }
         if (available) {
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                changeValue(stepped(1));
+                press(1);
                 return true;
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                changeValue(stepped(-1));
+                press(-1);
                 return true;
             }
             if (keyCode == KeyEvent.KEYCODE_MOVE_HOME) {
@@ -880,11 +998,11 @@ final class ControlSlider extends View {
                 return true;
             }
             if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
-                changeValue(value + step());
+                press(1);
                 return true;
             }
             if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
-                changeValue(value - step());
+                press(-1);
                 return true;
             }
         }

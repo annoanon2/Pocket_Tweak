@@ -45,6 +45,12 @@ final class StickLights {
     private static volatile int generation;
     private static Thread loop;
 
+    /**
+     * The four single LEDs around each stick (RingLights) are the only thing that drives the
+     * lights. The older whole-ring effects below stay unused so nothing paints over them.
+     */
+    static final boolean RINGS = true;
+
     private StickLights() {}
 
     static SharedPreferences prefs(Context context) {
@@ -64,6 +70,16 @@ final class StickLights {
         return setting(context, ENABLED) != null || setting(context, COLOURS) != null;
     }
 
+    /** Whether what the sticks show now reacts to tilting them. */
+    static boolean usesTilt(Context context) {
+        if (!on(context)) return false;
+        for (int side = 0; side < 2; side++) {
+            String effect = config(context, side).effect;
+            if (LedConfig.TILT.equals(effect) || LedConfig.MIX.equals(effect) && RingLights.mix(context).usesTilt()) return true;
+        }
+        return false;
+    }
+
     static boolean on(Context context) {
         String value = setting(context, ENABLED);
         return value == null || value.contains("1");
@@ -73,6 +89,13 @@ final class StickLights {
 
     static boolean linked(Context context) {
         return prefs(context).getBoolean(LINKED, true);
+    }
+
+    /** The same effect on both sticks, or on one when they differ. */
+    static void setEffect(Context context, int side, String effect) {
+        LedConfig next = config(context, side);
+        next.effect = effect;
+        setConfig(context, side, next);
     }
 
     static void setLinked(Context context, boolean linked) {
@@ -88,17 +111,28 @@ final class StickLights {
         SharedPreferences p = prefs(context);
         String key = side == 1 && !linked(context) ? RIGHT : LEFT;
         String saved = p.getString(key, null);
-        if (saved != null)
-            return LedConfig.decode(saved);
+        if (saved != null) {
+            LedConfig config = LedConfig.decode(saved);
+            config.colour = visible(config.colour);
+            return config;
+        }
         // First run: start from the firmware's static colours and the old single effect.
         LedConfig config = new LedConfig();
         int[] firmware = firmwareColours(context);
-        config.colour = firmware[side == 1 ? 1 : 0];
+        config.colour = visible(firmware[side == 1 ? 1 : 0]);
         String old = p.getString("effect", LedConfig.STATIC);
         if (LedConfig.known(old))
             config.effect = old;
         config.speed = p.getInt("speed", 100);
         return config;
+    }
+
+    /**
+     * Black is never a colour someone picked: it is what the firmware's setting holds while the
+     * LEDs are off or an effect runs. Taking it over left the sticks dark after switching them on.
+     */
+    static int visible(int colour) {
+        return (colour & 0xFFFFFF) == 0 ? 0xFFFFFFFF : colour;
     }
 
     static void setConfig(Context context, int side, LedConfig config) {
@@ -126,6 +160,14 @@ final class StickLights {
         } catch (RuntimeException unreadable) {
             return 100;
         }
+    }
+
+    /** Someone who never set a brightness here starts gently: the stick LEDs are very bright. */
+    static final int FIRST_BRIGHTNESS = 5;
+    static void firstUse(Context context) {
+        SharedPreferences p = prefs(context);
+        if (!p.contains(LEVEL))
+            p.edit().putInt(LEVEL, FIRST_BRIGHTNESS).apply();
     }
 
     static boolean rainbowDesync(Context context) {
@@ -156,7 +198,13 @@ final class StickLights {
 
     /** Colours shown on the dashboard widget: each stick's base colour. */
     static int[] colours(Context context) {
-        return new int[] {config(context, 0).colour, config(context, 1).colour};
+        int[] colours = new int[2];
+        for (int side = 0; side < 2; side++) {
+            LedConfig config = config(context, side);
+            LedMix mix = LedConfig.MIX.equals(config.effect) ? RingLights.mix(context) : null;
+            colours[side] = LedConfig.TILT.equals(config.effect) ? RingLights.rest(context) : mix == null ? config.colour : mix.colour();
+        }
+        return colours;
     }
 
     static String effect(Context context) {
@@ -191,24 +239,59 @@ final class StickLights {
         if (!on(context))
             return "Off · hold to turn on";
         LedConfig left = config(context, 0), right = config(context, 1);
-        String l = describe(left), r = describe(right);
+        String l = describe(context, left), r = describe(context, right);
         return l.equals(r) ? l : l + " · " + r;
     }
 
-    private static String describe(LedConfig config) {
+    private static String describe(Context context, LedConfig config) {
+        if (LedConfig.MIX.equals(config.effect))
+            return RingLights.mix(context).name;
         return LedConfig.STATIC.equals(config.effect) ? colourName(config.colour) : LedConfig.label(config.effect);
     }
 
     // ---- Writes ---------------------------------------------------------------------------------
 
     static void setOn(Context context, boolean on, Fallback fallback) {
+        // Remember the colours before the firmware can change its own setting.
+        SharedPreferences p = prefs(context);
+        if (!p.contains(LEFT))
+            p.edit().putString(LEFT, config(context, 0).encode()).putString(RIGHT, config(context, 1).encode()).apply();
         put(context, ENABLED, on ? "1,1" : "0,0", fallback);
         resume(context);
+        if (!RINGS && on && bothStatic(context))
+            showStatic(context, fallback);
+    }
+
+    /** Static colours after switching on: write them again once the firmware has reacted. */
+    private static void showStatic(Context context, Fallback fallback) {
+        Context app = context.getApplicationContext();
+        new Thread(() -> {
+            try {
+                Thread.sleep(350);
+            } catch (InterruptedException stopped) {
+                return;
+            }
+            if (!on(app) || !bothStatic(app))
+                return;
+            int[] c = colours(app);
+            float level = brightness(app) / 100f;
+            put(app, COLOURS, formatColours(c[0], c[1]), fallback);
+            put(app, BRIGHTNESS, String.format(Locale.ROOT, "%.2f", level), fallback);
+            try {
+                RootShell.exec(LedDriver.command(LedConfig.scale(c[0], level), LedConfig.scale(c[1], level)));
+            } catch (Exception noRoot) {
+                // the firmware paints the colour from the settings above
+            }
+        }, "pockettweak-lights-on").start();
     }
 
     static void setBrightness(Context context, int percent, Fallback fallback) {
         int level = Math.max(0, Math.min(100, percent));
         prefs(context).edit().putInt(LEVEL, level).apply();
+        if (RINGS) {
+            RingLights.changed();
+            return;
+        }
         // The firmware's brightness is only written for static colours; effects scale themselves.
         if (bothStatic(context))
             put(context, BRIGHTNESS, String.format(Locale.ROOT, "%.2f", level / 100f), fallback);
@@ -219,6 +302,12 @@ final class StickLights {
      * (or keeps) PocketTweak's effect loop.
      */
     static void apply(Context context, Fallback fallback) {
+        if (RINGS) {
+            if (!on(context))
+                put(context, ENABLED, "1,1", fallback);
+            RingLights.refresh(context);
+            return;
+        }
         if (bothStatic(context)) {
             LedConfig left = config(context, 0), right = config(context, 1);
             put(context, COLOURS, formatColours(left.colour, right.colour), fallback);
@@ -229,7 +318,7 @@ final class StickLights {
         resume(context);
     }
 
-    private static void put(Context context, String key, String value, Fallback fallback) {
+    static void put(Context context, String key, String value, Fallback fallback) {
         new Thread(() -> {
             try {
                 RootShell.exec("settings put system " + key + " '" + value + "'");
@@ -244,10 +333,14 @@ final class StickLights {
 
     /** Starts the chosen effects, or hands the sticks back to the firmware's static colour. */
     static void resume(Context context) {
+        if (RINGS) {
+            RingLights.resume(context);
+            return;
+        }
         Context app = context.getApplicationContext();
         synchronized (lock) {
             int mine = ++generation;
-            boolean animate = !bothStatic(app) && supported(app);
+            boolean animate = Features.on(app, Features.LEDS) && !bothStatic(app) && supported(app);
             boolean wasRunning = loop != null;
             loop = null;
             if (!animate) {
@@ -263,10 +356,19 @@ final class StickLights {
     }
 
     static void stop() {
+        RingLights.stop();
         synchronized (lock) {
             generation++;
             loop = null;
         }
+    }
+
+    /** For a reset: ends the effects and gives the firmware a static colour again. */
+    static void handBack(Context context) throws InterruptedException {
+        Thread last = loop;
+        stop();
+        if (last != null) last.join(1500);
+        restoreStatic(context);
     }
 
     /** Set when the screen turns on: the loop rewrites every frame for a moment. */
@@ -296,6 +398,8 @@ final class StickLights {
     }
 
     static void wake() {
+        if (RINGS)
+            RingLights.wake();
         wakeUntil = System.currentTimeMillis() + 1500;
     }
 
@@ -407,7 +511,7 @@ final class StickLights {
     }
 
     /** {percent or -1, 1 when charging}. */
-    private static int[] battery(Context context) {
+    static int[] battery(Context context) {
         try {
             Intent status = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (status == null)

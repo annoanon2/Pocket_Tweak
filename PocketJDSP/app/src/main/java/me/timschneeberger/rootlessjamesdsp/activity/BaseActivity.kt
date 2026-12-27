@@ -26,6 +26,11 @@ abstract class BaseActivity :
 
     protected open val disableAppTheme = false
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        me.timschneeberger.rootlessjamesdsp.view.Glyph.touched()
+    }
+
     protected val app
         get() = application as MainApplication
 

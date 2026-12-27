@@ -149,7 +149,7 @@ public final class ControlLogic {
         if(tasks!=null)for(Task task:tasks)if(task.display==display&&externalUserTask(task))return true;
         return false;
     }
-    public static int percent(int value, boolean main) { return Math.max(main ? 5 : 0, Math.min(100,value)); }
+    public static int percent(int value, boolean main) { return Math.max(main ? 1 : 0, Math.min(100,value)); }
     public static float dimAlpha(int value) {
         return (float)(1 - Math.pow(percent(value,false)/100.0,1/2.2));
     }

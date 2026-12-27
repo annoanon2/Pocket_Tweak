@@ -11,7 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** Small, non-focusable overlay keypad; it never opens an IME or consumes outside touches. */
-final class PairingCodePanel extends LinearLayout {
+final class PairingCodePanel extends LinearLayout implements PairingPad {
     interface Host {
         void submit(String reply);
         void cancel();
@@ -80,9 +80,9 @@ final class PairingCodePanel extends LinearLayout {
     }
 
     void setWorking(boolean value){working=value;pair.setEnabled(!working&&entry.canSubmit());pair.setAlpha(pair.isEnabled()?1f:.52f);if(working){clearSensitive();message.setText("Pairing…");} }
-    void showResult(boolean success,String detail){working=false;clearSensitive();message.setText(detail==null||detail.isEmpty()?(success?"Paired successfully.":"Pairing failed. Try again."):detail);message.setTextColor(success?ACCENT:WARNING);renderEntry();}
+    @Override public void showResult(boolean success,String detail){working=false;clearSensitive();message.setText(detail==null||detail.isEmpty()?(success?"Paired successfully.":"Pairing failed. Try again."):detail);message.setTextColor(success?ACCENT:WARNING);renderEntry();}
     void setPanelMessage(String detail){message.setText(detail==null?"":detail);}
-    void clearSensitive(){entry.clearAll();renderEntry();}
+    @Override public void clearSensitive(){entry.clearAll();renderEntry();}
 
     private void submit(){
         PairingReplyParser.Reply parsed=PairingReplyParser.parse(entry.reply());

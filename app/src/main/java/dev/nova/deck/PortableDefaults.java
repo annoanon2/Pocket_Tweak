@@ -45,7 +45,9 @@ final class PortableDefaults {
     static List<App> apps() { return APPS; }
 
     static boolean isFreshInstall(long firstInstallTime, long lastUpdateTime, boolean hasPortablePreferences) {
-        return firstInstallTime > 0 && firstInstallTime == lastUpdateTime && !hasPortablePreferences;
+        // Without any saved data it starts from nothing, whether just installed, reset, or updated before
+        // it was ever opened.
+        return firstInstallTime > 0 && !hasPortablePreferences;
     }
 
     static boolean shouldSeedProfile(boolean templateEnabled, boolean profileAlreadyExists) {

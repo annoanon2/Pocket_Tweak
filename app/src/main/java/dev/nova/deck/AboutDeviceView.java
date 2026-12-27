@@ -53,6 +53,11 @@ final class AboutDeviceView extends LinearLayout {
     private TextView speedResult;
     private Button speedButton;
     private boolean testing;
+    static final String PINS = "aboutPins";
+    private final Map<String, TextView> pinned = new HashMap<>();
+    private final Map<String, String> labels = new java.util.LinkedHashMap<>();
+    private LinearLayout pins, found;
+    private android.widget.EditText search;
 
     AboutDeviceView(Context context, OverlayService host, DeckController controller) {
         super(context);
@@ -60,6 +65,7 @@ final class AboutDeviceView extends LinearLayout {
         this.controller = controller;
         setOrientation(VERTICAL);
         build();
+        showPins();
         loadSlowValues();
     }
 
@@ -69,6 +75,27 @@ final class AboutDeviceView extends LinearLayout {
 
     private void build() {
         Context context = getContext();
+        search = new android.widget.EditText(context);
+        search.setSingleLine(true);
+        search.setHint("Search specs");
+        search.setTextSize(14);
+        search.setTag(SettingsCards.PLAIN);
+        host.styleSettingsEditText(search);
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) { filter(s.toString()); }
+        });
+        addView(search, new LayoutParams(-1, dp(48)));
+        found = new LinearLayout(context);
+        found.setOrientation(VERTICAL);
+        found.setTag(SettingsCards.PLAIN);
+        found.setVisibility(GONE);
+        addView(found, new LayoutParams(-1, -2));
+        pins = new LinearLayout(context);
+        pins.setOrientation(VERTICAL);
+        pins.setTag(SettingsCards.PLAIN);
+        addView(pins, new LayoutParams(-1, -2));
         host.sectionLabel(this, "Device");
         row("model", "Model", (Build.MANUFACTURER + " " + Build.MODEL).trim());
         row("codename", "Codename", Build.DEVICE);
@@ -106,16 +133,16 @@ final class AboutDeviceView extends LinearLayout {
         row("wear", "Wear", "—");
         row("scheduler", "I/O scheduler", "—");
         LinearLayout test = new LinearLayout(context);
-        test.setGravity(Gravity.CENTER_VERTICAL);
+        test.setOrientation(LinearLayout.VERTICAL);
         speedButton = new Button(context);
         speedButton.setText("Test storage speed");
         speedButton.setTextSize(13);
         host.styleSettingsButton(speedButton);
         speedButton.setOnClickListener(v -> speedTest());
-        test.addView(speedButton, new LayoutParams(-2, dp(46)));
+        test.addView(speedButton, new LayoutParams(-1, dp(52)));
         speedResult = SettingsKit.label(context, "", 13, ControlStyle.TEXT);
-        speedResult.setPadding(dp(12), 0, 0, 0);
-        test.addView(speedResult, new LayoutParams(0, -2, 1));
+        speedResult.setPadding(0, dp(4), 0, dp(4));
+        test.addView(speedResult, new LayoutParams(-1, -2));
         addView(test, new LayoutParams(-1, -2));
         SettingsKit.note(this, "Writes and reads a 256 MB test file, then deletes it. Takes a few seconds; "
                 + "close games first for a fair result.");
@@ -158,15 +185,21 @@ final class AboutDeviceView extends LinearLayout {
         row("pocketjdsp", "PocketJDSP", version(context, JamesDspInstaller.POCKET_JDSP));
         row("uptime", "Uptime", uptime(SystemClock.elapsedRealtime()));
         if (controller == null || !controller.state.bridgeReady)
-            SettingsKit.note(this, "Connect the helper (Settings → Connection) to fill in the storage chip, battery wear and memory type.");
+            SettingsKit.note(this, "Connect the helper (Settings → System controls) to fill in the storage chip, battery wear and memory type.");
     }
 
-    /** A focusable label/value row, so the D-pad can scroll through the page. */
+    /** A focusable label/value row, so the D-pad can scroll through the page. Tapping pins it. */
     private void row(String key, String label, String value) {
+        labels.put(key, label);
+        values.put(key, line(this, key, label, value));
+    }
+
+    private TextView line(LinearLayout parent, String key, String label, String value) {
         LinearLayout row = new LinearLayout(getContext());
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), dp(6), dp(10), dp(6));
         row.setFocusable(true);
+        row.setClickable(true);
         row.setMinimumHeight(dp(40));
         GradientDrawable focused = new GradientDrawable();
         focused.setColor(ControlStyle.ELEVATED);
@@ -181,8 +214,79 @@ final class AboutDeviceView extends LinearLayout {
         shown.setGravity(Gravity.END);
         row.addView(shown, new LayoutParams(0, -2, 1.6f));
         row.setContentDescription(label + ": " + shown.getText());
-        values.put(key, shown);
-        addView(row, new LayoutParams(-1, -2));
+        row.setOnClickListener(v -> pin(key));
+        parent.addView(row, new LayoutParams(-1, -2));
+        return shown;
+    }
+
+    // ---- Pinned specs and search ---------------------------------------------------------------
+
+    private static android.content.SharedPreferences prefs(Context context) { return context.getSharedPreferences("ui", Context.MODE_PRIVATE); }
+
+    /** Kept with the other settings, so a configuration export takes them to another handheld. */
+    static List<String> toggled(String saved, String key) {
+        List<String> keys = new ArrayList<>();
+        for (String one : saved.split(",")) if (!one.isEmpty()) keys.add(one);
+        if (!keys.remove(key)) keys.add(key);
+        return keys;
+    }
+
+    private void pin(String key) {
+        List<String> keys = toggled(prefs(getContext()).getString(PINS, ""), key);
+        prefs(getContext()).edit().putString(PINS, String.join(",", keys)).apply();
+        host.message(keys.contains(key) ? labels.get(key) + " pinned to the top" : labels.get(key) + " unpinned");
+        showPins();
+        filter(search.getText().toString());
+    }
+
+    private void showPins() {
+        pins.removeAllViews();
+        pinned.clear();
+        LinearLayout card = card();
+        for (String key : prefs(getContext()).getString(PINS, "").split(","))
+            if (labels.containsKey(key)) pinned.put(key, line(card, key, key.equals("battery") ? "Battery now" : labels.get(key), values.get(key).getText().toString()));
+        if (card.getChildCount() == 0) {
+            SettingsKit.note(pins, "Tap any line to pin it up here.");
+            return;
+        }
+        pins.addView(SettingsKit.label(getContext(), "PINNED", 11.5f, ControlStyle.MUTED), new LayoutParams(-2, -2));
+        pins.addView(card, new LayoutParams(-1, -2));
+    }
+
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(getContext());
+        card.setOrientation(VERTICAL);
+        card.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(ControlStyle.SURFACE);
+        back.setCornerRadius(dp(20));
+        card.setBackground(back);
+        return card;
+    }
+
+    static boolean matches(String query, String label, String value) {
+        String text = (label + " " + value).toLowerCase(Locale.ROOT);
+        for (String word : query.toLowerCase(Locale.ROOT).trim().split("\\s+")) if (!text.contains(word)) return false;
+        return true;
+    }
+
+    /** While something is typed, only what fits is shown; everything else steps aside. */
+    private void filter(String query) {
+        boolean searching = !query.trim().isEmpty();
+        for (int i = 0; i < getChildCount(); i++) {
+            android.view.View child = getChildAt(i);
+            if (child != search && child != found) child.setVisibility(searching ? GONE : VISIBLE);
+        }
+        found.setVisibility(searching ? VISIBLE : GONE);
+        found.removeAllViews();
+        if (!searching) return;
+        LinearLayout card = card();
+        for (Map.Entry<String, String> entry : labels.entrySet()) {
+            String value = values.get(entry.getKey()).getText().toString();
+            if (matches(query, entry.getValue(), value)) line(card, entry.getKey(), entry.getValue(), value);
+        }
+        if (card.getChildCount() == 0) SettingsKit.note(found, "Nothing here matches \u201c" + query.trim() + "\u201d.");
+        else found.addView(card, new LayoutParams(-1, -2));
     }
 
     private void set(String key, String value) {
@@ -190,6 +294,8 @@ final class AboutDeviceView extends LinearLayout {
         if (view == null || value == null || value.trim().isEmpty())
             return;
         view.setText(value.trim());
+        TextView copy = pinned.get(key);
+        if (copy != null) copy.setText(value.trim());
         if (view.getParent() instanceof android.view.View) {
             TextView label = (TextView) ((LinearLayout) view.getParent()).getChildAt(0);
             ((android.view.View) view.getParent()).setContentDescription(label.getText() + ": " + value.trim());

@@ -4,6 +4,17 @@ Pocket_Tweak was developed through more than 20 internal test builds before its 
 
 PocketJDSP, the equalizer companion, has its own changelog in [`PocketJDSP/CHANGELOG.md`](PocketJDSP/CHANGELOG.md).
 
+## 1.2
+- **Pocket_LED:** every LED around the sticks on its own (Retroid Pocket 5), new Rainbow, Comet and Tilt effects, LED Lab with layers and saved mixes, calibration, Ambient follows the open dashboard.
+- **Pick your features:** setup only asks for what your choices need, and the app also works without the dashboard.
+- **Setup:** start animation, pairing keypad in the notification, accessibility switches itself on, Redo setup and Reset.
+- **Settings:** one list with icons, search by option name.
+- **Dashboard:** move and resize widgets freely, new volume widget, power in watts in the status bar, swipe down twice for notifications.
+- **Pocket_Charge:** charges or drains to the limit, Top up. **Pocket_Protect:** starts without input, 60 Hz, mute, pauses the app. **Pocket_Colour:** picture beside the sliders.
+- Second screen switches by itself (optional), brightness steps down to 1%, backlight test, polling rate, backup as an installable app, Report a problem, optional update check.
+- Fixes: black LEDs after switching off and on, the move button on the top screen, see-through themes after setup, leftover pairing notification.
+- PocketJDSP 1.1 bundled. New icons and themes.
+
 ## 1.1
 - **Burn-in protection:** an optional screensaver (clock, black or dim) when nothing on screen changes and nothing is pressed. The press that wakes it doesn't reach the game.
 - **Obtainium:** a new Settings page and an Add to Obtainium button on GitHub for automatic updates.

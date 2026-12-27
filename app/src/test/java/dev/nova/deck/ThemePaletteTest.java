@@ -113,4 +113,31 @@ public class ThemePaletteTest {
         assertEquals(255,ControlStyle.TILE_ON>>>24);
         ControlStyle.apply(nothing);
     }
+
+    @Test
+    public void indicatorLightsAreRedUnlessTheThemeHasItsOwnColour() {
+        assertEquals(ThemePalette.INDICATOR, ThemePalette.indicator(ThemePalette.NOTHING.active, ThemePalette.NOTHING.accent));
+        assertEquals(ThemePalette.INDICATOR, ThemePalette.indicator(ThemePalette.builtIn("nothing_light").active, ThemePalette.builtIn("nothing_light").accent));
+        assertEquals(0xffffb547, ThemePalette.indicator(ThemePalette.builtIn("glyph_amber").active, ThemePalette.builtIn("glyph_amber").accent));
+        for (String id : new String[] {"liquid_glass", "frosted_glass", "sand", "super_eu"}) {
+            ThemePalette grey = ThemePalette.builtIn(id);
+            assertEquals(id, grey.accent, ThemePalette.indicator(grey.active, grey.accent));
+        }
+        assertEquals(0xff3dff7a, ThemePalette.indicator(ThemePalette.builtIn("phosphor").active, ThemePalette.builtIn("phosphor").accent));
+    }
+
+    @Test public void everyBuiltInIdIsFoundAndUnique() {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (ThemePalette theme : ThemePalette.builtIns()) {
+            assertTrue(theme.id, ids.add(theme.id));
+            assertSame(theme, ThemePalette.builtIn(theme.id));
+            if (theme.variantOf != null) assertNotNull(ThemePalette.builtIn(theme.variantOf));
+        }
+        // Retired themes keep working for whoever has one.
+        for (String id : new String[] {"glyph_amber", "phosphor", "synthwave", "clear_purple", "sixteen_bit", "vapor", "sunset", "ascii"}) {
+            assertFalse(id, ids.contains(id));
+            assertNotNull(id, ThemePalette.builtIn(id));
+        }
+        assertEquals("nothing", ThemePalette.builtIn("nothing_light").variantOf);
+    }
 }

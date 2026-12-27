@@ -8,7 +8,7 @@ public class PortableDefaultsTest {
     private static boolean hidden(String id){return Arrays.asList(PortableDefaults.HIDDEN.split(",")).contains(id);}
     @Test public void seedsOnlyAnEmptyFreshInstall() {
         assertTrue(PortableDefaults.isFreshInstall(100,100,false));
-        assertFalse(PortableDefaults.isFreshInstall(100,200,false));
+        assertTrue("A reset starts fresh too",PortableDefaults.isFreshInstall(100,200,false));
         assertFalse(PortableDefaults.isFreshInstall(100,100,true));
         assertFalse(PortableDefaults.isFreshInstall(0,0,false));
         assertTrue(PortableDefaults.shouldSeedProfile(true,false));

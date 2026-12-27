@@ -34,6 +34,7 @@ final class ControllerTestView extends LinearLayout {
     private float leftTrigger, rightTrigger;
     private int hatX, hatY;
     private final StickStats leftStats = new StickStats(), rightStats = new StickStats();
+    private final StickTrail leftTrail = new StickTrail(), rightTrail = new StickTrail();
     private long bDownAt;
     private String device = "";
 
@@ -41,7 +42,8 @@ final class ControllerTestView extends LinearLayout {
         super(context);
         setOrientation(VERTICAL);
         TextView intro = SettingsKit.label(context, "Start the test, then press every button and move both sticks all "
-                + "the way round. Hold B for a second (or tap the pad) to stop.", 13, ControlStyle.MUTED);
+                + "the way round. Every green dot is one report from the stick: evenly spaced dots mean steady polling, gaps mean missed reports. "
+                + "Hold B for a second (or tap the pad) to stop.", 13, ControlStyle.MUTED);
         intro.setSingleLine(false);
         addView(intro, new LayoutParams(-1, -2));
         start = new Button(context);
@@ -57,7 +59,7 @@ final class ControllerTestView extends LinearLayout {
         startParams.topMargin = dp(10);
         addView(start, startParams);
         pad = new Pad(context);
-        LayoutParams padParams = new LayoutParams(-1, dp(300));
+        LayoutParams padParams = new LayoutParams(-1, dp(320));
         padParams.topMargin = dp(10);
         addView(pad, padParams);
         status = SettingsKit.label(context, "", 13, ControlStyle.TEXT);
@@ -106,6 +108,8 @@ final class ControllerTestView extends LinearLayout {
         seen.clear();
         leftStats.reset();
         rightStats.reset();
+        leftTrail.reset();
+        rightTrail.reset();
         start.setText("Testing… hold B to stop");
         start.setEnabled(false);
         Haptics.click(this);
@@ -175,6 +179,14 @@ final class ControllerTestView extends LinearLayout {
             seen.add(KeyEvent.KEYCODE_BUTTON_L2);
         if (rightTrigger > .5f)
             seen.add(KeyEvent.KEYCODE_BUTTON_R2);
+        // Android bundles reports that arrive between two frames: the earlier ones are the event's history.
+        for (int i = 0; i < event.getHistorySize(); i++) {
+            long at = event.getHistoricalEventTime(i);
+            leftTrail.add(event.getHistoricalAxisValue(MotionEvent.AXIS_X, i), event.getHistoricalAxisValue(MotionEvent.AXIS_Y, i), at);
+            rightTrail.add(event.getHistoricalAxisValue(MotionEvent.AXIS_Z, i), event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, i), at);
+        }
+        leftTrail.add(left[0], left[1], event.getEventTime());
+        rightTrail.add(right[0], right[1], event.getEventTime());
         long now = SystemClock.uptimeMillis();
         leftStats.sample(left[0], left[1], now);
         rightStats.sample(right[0], right[1], now);
@@ -200,11 +212,15 @@ final class ControllerTestView extends LinearLayout {
                 found++;
         StringBuilder text = new StringBuilder();
         text.append("Buttons seen: ").append(found).append(" of ").append(ALL.length);
-        text.append("\nLeft stick: ").append(leftStats.describe());
-        text.append("\nRight stick: ").append(rightStats.describe());
+        text.append("\nLeft stick: ").append(leftStats.describe()).append(polling(leftTrail));
+        text.append("\nRight stick: ").append(rightStats.describe()).append(polling(rightTrail));
         if (!device.isEmpty())
             text.append("\nController: ").append(device);
         status.setText(text);
+    }
+
+    private static String polling(StickTrail trail) {
+        return trail.best() == 0 ? " · move it in circles to measure polling" : " · up to " + trail.best() + " reports a second";
     }
 
     /** Resting offset (drift) and how far round the edge the stick reaches. */
@@ -348,7 +364,7 @@ final class ControllerTestView extends LinearLayout {
             canvas.drawText(text, cx, cy + dp(4), paint);
         }
 
-        private void stick(Canvas canvas, float cx, float cy, float r, float[] axes, int click, String name, StickStats stats) {
+        private void stick(Canvas canvas, float cx, float cy, float r, float[] axes, int click, String name, StickStats stats, StickTrail trail) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor((on(click) ? ControlStyle.palette().rainbowAt(0, ControlStyle.INVERSE) : ControlStyle.SURFACE) | 0xff000000);
             canvas.drawCircle(cx, cy, r, paint);
@@ -361,13 +377,30 @@ final class ControllerTestView extends LinearLayout {
             // Drift warning ring (8 % of the travel).
             paint.setColor(stats.drift() >= .08f ? 0xffe5484d : ControlStyle.DIVIDER);
             canvas.drawCircle(cx, cy, r * .08f, paint);
+            // One green dot per report, fading over half a second.
             paint.setStyle(Paint.Style.FILL);
+            long now = SystemClock.uptimeMillis();
+            boolean fading = false;
+            for (int i = 0; i < trail.size(); i++) {
+                int at = trail.index(i);
+                long age = now - trail.at[at];
+                if (age > StickTrail.KEEP_MS) break;
+                fading = true;
+                paint.setColor(0x003ddc84 | Math.max(0, Math.min(255, Math.round(255 * (1f - age / (float) StickTrail.KEEP_MS)))) << 24);
+                canvas.drawCircle(cx + trail.x[at] * r, cy + trail.y[at] * r, dp(2.2f), paint);
+            }
+            if (fading) postInvalidateOnAnimation();
+            int rate = trail.rate(now);
             paint.setColor(ControlStyle.TEXT);
             canvas.drawCircle(cx + axes[0] * r, cy + axes[1] * r, dp(7), paint);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(dp(11));
             paint.setColor(ControlStyle.MUTED);
             canvas.drawText(String.format(Locale.ROOT, "%s  %+.2f  %+.2f", name, axes[0], axes[1]), cx, cy + r + dp(16), paint);
+            if (rate > 0) {
+                paint.setColor(0xff3ddc84);
+                canvas.drawText(rate + " Hz", cx, cy + r + dp(31), paint);
+            }
         }
 
         @Override
@@ -398,9 +431,9 @@ final class ControllerTestView extends LinearLayout {
             pill(canvas, w * .43f, h * .30f, dp(58), dp(22), KeyEvent.KEYCODE_BUTTON_SELECT, "Select", 0);
             pill(canvas, w * .57f, h * .30f, dp(58), dp(22), KeyEvent.KEYCODE_BUTTON_START, "Start", 0);
             // Sticks
-            float r = Math.min(dp(44), h * .17f);
-            stick(canvas, w * .36f, h * .66f, r, left, KeyEvent.KEYCODE_BUTTON_THUMBL, "L", leftStats);
-            stick(canvas, w * .64f, h * .66f, r, right, KeyEvent.KEYCODE_BUTTON_THUMBR, "R", rightStats);
+            float r = Math.min(dp(54), h * .19f);
+            stick(canvas, w * .36f, h * .66f, r, left, KeyEvent.KEYCODE_BUTTON_THUMBL, "L", leftStats, leftTrail);
+            stick(canvas, w * .64f, h * .66f, r, right, KeyEvent.KEYCODE_BUTTON_THUMBR, "R", rightStats, rightTrail);
             if (capture != ControllerTestView.this) {
                 paint.setColor((ControlStyle.BACKGROUND & 0x00ffffff) | 0x99000000);
                 paint.setStyle(Paint.Style.FILL);

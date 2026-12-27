@@ -21,6 +21,7 @@ final class UiFeedback {
 
     /** Call from the root's dispatchTouchEvent. */
     static void touch(View root, MotionEvent event) {
+        LampGlow.calm(false, SystemClock.uptimeMillis());
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downs.put(root, new float[] {event.getRawX(), event.getRawY(), SystemClock.uptimeMillis()});
@@ -38,7 +39,9 @@ final class UiFeedback {
                 if (target != null && !(target instanceof SettingsKit.DotSlider)) {
                     UiSounds.click(root.getContext());
                     Haptics.click(target);
-                }
+                } else
+                    // After the view itself had its say, so a slider or switch isn't felt twice.
+                    root.post(() -> Haptics.tap(root, (long) down[2]));
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
@@ -51,6 +54,7 @@ final class UiFeedback {
 
     /** Call from the root's dispatchKeyEvent before it handles the key. */
     static void key(View root, KeyEvent event) {
+        LampGlow.calm(false, SystemClock.uptimeMillis());
         if (event.getAction() != KeyEvent.ACTION_DOWN)
             return;
         int key = event.getKeyCode();

@@ -35,10 +35,10 @@ public final class ControlCatalog {
         e("audio_settings","Sound settings","Open Android sound settings","Sound","action",false),
         e("fan","Fan mode","Quiet, Smart, Sport and saved Custom fan modes","Device","action",true),
         e("performance","Performance","The firmware's own performance profiles","Device","action",true),
-        e("charging","Direct power","Bypass charging: run from the charger without charging the battery","Device","action",true),
+        e("charging","Direct power","Charging separation: charge or drain to your limit, then run from the charger","Device","action",true),
         e("controller_style","Controller style","Native Retro, Xbox and disabled layouts","Device","action",false),
         e("trigger_mode","Trigger mode","Native analog, digital or combined triggers","Device","action",false),
-        e("charge_limit","80% charge limit","Native battery charge-limit toggle","Device","action",false),
+        e("charge_limit","Charging limit","Stops charging at the limit set in Pocket_Charge","Device","action",false),
         e("led","Stick lights","Native joystick-light toggle","Device","action",false),
         e("keep_awake","Keep screen on","Runs the firmware's own Quick Setting","Device","action",false),
         e("force_landscape","Force landscape","Runs the firmware's own Quick Setting","Device","action",false),
@@ -72,6 +72,13 @@ public final class ControlCatalog {
         e("launch_top","Launch on top screen","While on, apps you open are moved to the top screen","Device","action",false),
         e("lock_input","Lock controls","Keeps the controller on one screen while you touch the other","Device","action",false)
     ));
+    private static final Set<String> WITHOUT_HELPER=new HashSet<>(Arrays.asList("volume","keyboard","screenshot","apps","audio_output","quick_settings","shortcuts","display_settings","audio_settings","cast","hotspot","memory","power","temp","refresh","quick_panel","clock","weather","player"));
+    /** The feature a widget needs besides the dashboard itself, or null. */
+    static String feature(String id){
+        if("lights".equals(id))return Features.LEDS;
+        if("charging".equals(id))return Features.CHARGING;
+        return isApp(id)||WITHOUT_HELPER.contains(id)?null:Features.SYSTEM;
+    }
     public static List<Entry> entries(){return ENTRIES;}
     public static Entry find(String id){for(Entry e:ENTRIES)if(e.id.equals(id))return e;return null;}
     public static boolean isApp(String id){return id!=null&&id.matches("app_[a-f0-9]{24}");}

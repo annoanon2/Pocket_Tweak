@@ -65,6 +65,12 @@ final class ScreenColour {
         });
     }
 
+    /** For a reset: neutral colours, set when this returns. */
+    static void handBack(Context context) throws Exception {
+        pending.set(null);
+        worker.submit(() -> applyNow(context, new int[] {100, 100, 100, 100, 100, 100}, null)).get(5, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
     private static void applyNow(Context context, int[] v, Fallback fallback) {
         SharedPreferences p = prefs(context);
         boolean identity = DisplayColorMath.isIdentity(v[1], v[2], v[3], v[4], v[5]);

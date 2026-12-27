@@ -35,12 +35,23 @@ public final class SetupReadiness {
         public final boolean shortcutConfigured;
         public final boolean floatingButtonEnabled;
         public final int completedVersion;
+        /** The features setup is for: only what they need has to be in place. */
+        public final java.util.Set<String> features;
 
         public Status(boolean overlayAllowed,boolean accessibilityEnabled,boolean accessibilityBound,
                 boolean paired,boolean usbDebuggingEnabled,boolean persistentReconnectGranted,boolean liveHelperReady,
                 boolean notificationsPermissionGranted,boolean notificationsEnabled,
                 boolean pairingChannelEnabled,boolean shortcutConfigured,boolean floatingButtonEnabled,
                 int completedVersion){
+            this(overlayAllowed,accessibilityEnabled,accessibilityBound,paired,usbDebuggingEnabled,persistentReconnectGranted,liveHelperReady,
+                notificationsPermissionGranted,notificationsEnabled,pairingChannelEnabled,shortcutConfigured,floatingButtonEnabled,completedVersion,Features.ALL);
+        }
+        public Status(boolean overlayAllowed,boolean accessibilityEnabled,boolean accessibilityBound,
+                boolean paired,boolean usbDebuggingEnabled,boolean persistentReconnectGranted,boolean liveHelperReady,
+                boolean notificationsPermissionGranted,boolean notificationsEnabled,
+                boolean pairingChannelEnabled,boolean shortcutConfigured,boolean floatingButtonEnabled,
+                int completedVersion,java.util.Collection<String> features){
+            this.features=java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(features));
             this.overlayAllowed=overlayAllowed;this.accessibilityEnabled=accessibilityEnabled;
             this.accessibilityBound=accessibilityBound;this.paired=paired;this.usbDebuggingEnabled=usbDebuggingEnabled;
             this.persistentReconnectGranted=persistentReconnectGranted;this.liveHelperReady=liveHelperReady;
@@ -50,16 +61,20 @@ public final class SetupReadiness {
             this.completedVersion=completedVersion;
         }
         public boolean canFinish(){
-            return overlayAllowed&&accessibilityEnabled&&accessibilityBound&&paired
-                &&usbDebuggingEnabled&&persistentReconnectGranted&&liveHelperReady&&shortcutConfigured;
+            return (!Features.needsOverlay(features)||overlayAllowed)&&(!usesDashboard()||hasLocalDashboardPrerequisites())&&(!usesSystem()||systemReady());
         }
+        public boolean usesDashboard(){return features.contains(Features.DASHBOARD);}
+        public boolean usesSystem(){return features.contains(Features.SYSTEM);}
+        public boolean systemReady(){return paired&&usbDebuggingEnabled&&persistentReconnectGranted&&liveHelperReady;}
         public boolean hasLocalDashboardPrerequisites(){
             return overlayAllowed&&accessibilityEnabled&&accessibilityBound&&shortcutConfigured;
         }
+        /** Setup is done and the dashboard isn't used: the app opens its home screen. */
+        public boolean opensHome(){return isCompleted()&&!usesDashboard();}
         /** A completed install may open offline; Connection settings repairs pair/helper state. */
-        public boolean canShowDashboard(){return isCompleted()&&hasLocalDashboardPrerequisites();}
+        public boolean canShowDashboard(){return isCompleted()&&usesDashboard()&&hasLocalDashboardPrerequisites();}
         public boolean needsSetup(){return !canShowDashboard();}
-        public boolean recoveryMode(){return isCompleted()&&(!paired||!usbDebuggingEnabled||!persistentReconnectGranted||!liveHelperReady);}
+        public boolean recoveryMode(){return isCompleted()&&usesSystem()&&(!paired||!usbDebuggingEnabled||!persistentReconnectGranted||!liveHelperReady);}
         public boolean needsPairing(){return !paired;}
         /** The in-app keypad is the primary path; notifications are an optional fallback. */
         public boolean canStartPairing(){return !paired;}
@@ -67,7 +82,7 @@ public final class SetupReadiness {
         public boolean canUsePairingNotification(){return pairingNotificationsAvailable();}
         private boolean pairingNotificationsAvailable(){return notificationsPermissionGranted&&notificationsEnabled&&pairingChannelEnabled;}
         public boolean isCompleted(){return completedVersion>=CURRENT_SCHEMA_VERSION;}
-        public boolean canReconnectInBackground(){return isCompleted()&&paired;}
+        public boolean canReconnectInBackground(){return isCompleted()&&paired&&usesSystem();}
     }
 
     /** Setup is mandatory until completion and local overlay/accessibility/shortcut requirements hold. */
@@ -79,8 +94,18 @@ public final class SetupReadiness {
             .getInt(COMPLETED_SCHEMA,0)>=CURRENT_SCHEMA_VERSION;
     }
 
+    /** Setup is done and the dashboard is one of the chosen features: its buttons and hotkeys count. */
+    public static boolean dashboardActive(Context context){return hasCompletedSetup(context)&&Features.on(context,Features.DASHBOARD);}
+
+    /** Whether everything a feature needs is already in place, so it can simply be switched on. */
+    static boolean featureReady(Context context,String feature){
+        Status now=inspect(context,true,java.util.Collections.singleton(feature));
+        return now.canFinish();
+    }
+
     /** Collects local grants synchronously; helper readiness is supplied by the live status probe. */
-    public static Status inspect(Context context,boolean liveHelperReady){
+    public static Status inspect(Context context,boolean liveHelperReady){return inspect(context,liveHelperReady,Features.chosen(context));}
+    static Status inspect(Context context,boolean liveHelperReady,java.util.Collection<String> features){
         Context app=context.getApplicationContext();
         boolean overlay=Settings.canDrawOverlays(app);
         boolean accessEnabled=isAccessibilityServiceEnabled(app);
@@ -99,13 +124,14 @@ public final class SetupReadiness {
         int completed=app.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getInt(COMPLETED_SCHEMA,0);
         android.content.SharedPreferences ui=app.getSharedPreferences("ui",Context.MODE_PRIVATE);
         boolean shortcutConfigured=ShortcutMatcher.hasConfiguredToggle(ui.getString("shortcuts",""));
-        boolean floatingButton=ui.getBoolean("floatingButton",true);
+        boolean floatingButton=ui.getBoolean("floatingButton",false);
         return new Status(overlay,accessEnabled,accessBound,paired,usbDebugging,persistent,liveHelperReady,
-            postPermission,notifications,pairChannel,shortcutConfigured,floatingButton,completed);
+            postPermission,notifications,pairChannel,shortcutConfigured,floatingButton,completed,features);
     }
 
     /** Probes the authenticated current helper off-main and returns the snapshot on the UI thread. */
-    public static void refresh(Context context,Consumer<Status> callback){
+    public static void refresh(Context context,Consumer<Status> callback){refresh(context,Features.chosen(context),callback);}
+    static void refresh(Context context,java.util.Collection<String> features,Consumer<Status> callback){
         Context app=context.getApplicationContext();
         new Thread(()->{
             boolean helperReady=false;
@@ -113,7 +139,7 @@ public final class SetupReadiness {
                 try{helperReady=new BridgeClient(app).isHealthy();}
                 catch(Exception ignored){}
             }
-            Status status=inspect(app,helperReady);
+            Status status=inspect(app,helperReady,features);
             if(callback!=null)new Handler(Looper.getMainLooper()).post(()->callback.accept(status));
         },"duodash-readiness").start();
     }
@@ -121,7 +147,7 @@ public final class SetupReadiness {
     /** Saves completion only after all current prerequisites pass; the stamp never bypasses future checks. */
     public static boolean complete(Context context,Status status){
         if(status==null||!status.canFinish())return false;
-        Status current=inspect(context,status.liveHelperReady);
+        Status current=inspect(context,status.liveHelperReady,status.features);
         if(!current.canFinish())return false;
         context.getApplicationContext().getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
             .putInt(COMPLETED_SCHEMA,CURRENT_SCHEMA_VERSION).apply();

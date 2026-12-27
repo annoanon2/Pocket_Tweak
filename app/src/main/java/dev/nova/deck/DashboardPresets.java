@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * Starting dashboards offered at the end of setup: Music first, Metrics and The Works. Each preset is the controls it shows, in
  * order, plus a few sizes (6 = a full row, 3 = half; 14 = four quarters wide and two rows tall). Everything else in the catalog is hidden
- * but stays available in Settings → Widgets.
+ * but stays available in Settings → Dashboard → Widgets.
  */
 final class DashboardPresets {
     /** The three Glyph presets. */
@@ -24,14 +24,14 @@ final class DashboardPresets {
         "Everything a tinkerer reaches for: per-screen brightness and audio, refresh rate, performance and fan, LEDs, Game Mode, night light and controller style."};
 
     private static final String[][] VISIBLE = {
-        {"player", "clock", "weather", "wifi", "bluetooth", "refresh_hz", "performance", "game_mode", "both", "upper", "main", "volume", "mixer"},
+        {"player", "clock", "weather", "wifi", "bluetooth", "refresh_hz", "performance", "game_mode", "both", "upper", "main", "volume"},
         {"fps", "load", "cpu", "gpu", "temp", "fan_speed", "memory", "power", "refresh",
          "performance", "fan", "refresh_hz", "game_mode", "both", "upper", "main", "volume"},
         {"both", "upper", "main", "volume", "audio_main", "audio_upper",
          "refresh_hz", "performance", "fan", "lights", "game_mode", "night", "controller_style",
          "wifi", "bluetooth", "screenshot", "temp", "fps"}};
     // Music first: a two-row player with the clock and weather beside it. Metrics: the readouts lead.
-    private static final String[] SIZES = {"player:14,clock:2,weather:2,mixer:3", "performance:6", ""};
+    private static final String[] SIZES = {"player:14,clock:2,weather:2", "performance:6", ""};
 
     private DashboardPresets() {}
 

@@ -93,6 +93,29 @@ final class DashSheet {
         return row;
     }
 
+    /** A row of equally wide pills that are each on or off, {@code across} per row. */
+    void toggles(String[] labels, boolean[] on, int across, java.util.function.IntConsumer click) {
+        LinearLayout row = pills(labels, -1, null, click);
+        for (int i = 0; i < labels.length; i++) {
+            TextView pill = (TextView) row.getChildAt(i);
+            pill.setTextSize(13);
+            pill.setMaxLines(2);
+            pill.setPadding(dp(8), 0, dp(8), 0);
+            pill.setContentDescription((on[i] ? "On the dashboard, " : "Not on the dashboard, ") + labels[i]);
+            if (!on[i]) continue;
+            GradientDrawable shape = new GradientDrawable();
+            shape.setCornerRadius(dp(24));
+            shape.setColor(ControlStyle.INVERSE);
+            pill.setTextColor(ControlStyle.ON_INVERSE);
+            pill.setBackground(new RippleDrawable(ColorStateList.valueOf(ControlStyle.rippleTint()), shape, null));
+        }
+        for (int i = labels.length; i < across; i++) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, 1, 1);
+            params.leftMargin = dp(8);
+            row.addView(new View(context), params);
+        }
+    }
+
     /** Pills side by side (Small | Large, Narrower | Wider); each is tagged with its label. */
     LinearLayout pills(String[] labels, int selected, boolean[] enabled, java.util.function.IntConsumer click) {
         LinearLayout row = new LinearLayout(context);

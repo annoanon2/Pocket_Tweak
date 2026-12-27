@@ -20,7 +20,9 @@ public final class DeckAccessibilityService extends AccessibilityService {
     Recorder recorder;
     private volatile Recorder wizardRecorder;
     private volatile MainActivity wizardRecordingActivity;
-    private PairingCodePanel pairingPanel;
+    private android.view.View pairingPanel;
+    /** Failed tries in a row. After two, the keypad with a field for the port takes over. */
+    private int pairingFailures;
     private WindowManager pairingWindows;
     private WindowManager.LayoutParams pairingParams;
     private final Handler pairingHandler=new Handler(Looper.getMainLooper());
@@ -67,14 +69,17 @@ public final class DeckAccessibilityService extends AccessibilityService {
             pairingWindows=(WindowManager)windowContext.getSystemService(WINDOW_SERVICE);
             if(pairingWindows==null)return false;
             float density=windowContext.getResources().getDisplayMetrics().density;
-            int width=Math.min(Math.round(310*density),Math.round(pairingWindows.getMaximumWindowMetrics().getBounds().width()-16*density));
+            boolean detailed=pairingFailures>=2;
+            int width=Math.min(Math.round((detailed?310:PairingStrip.WIDTH)*density),Math.round(pairingWindows.getMaximumWindowMetrics().getBounds().width()-16*density));
             final long session=++pairingPanelSession;
-            pairingPanel=new PairingCodePanel(windowContext,new PairingCodePanel.Host(){
+            PairingCodePanel.Host host=new PairingCodePanel.Host(){
                 @Override public void submit(String reply){BridgeActivationService.submitPanelPairing(DeckAccessibilityService.this,reply,session);}
                 @Override public void cancel(){dismissPairingPanel();}
                 @Override public void dragBy(float dx,float dy){movePairingPanel(dx,dy);}
-            });
-            pairingParams=new WindowManager.LayoutParams(width,WindowManager.LayoutParams.WRAP_CONTENT,
+            };
+            pairingPanel=detailed?new PairingCodePanel(windowContext,host):new PairingStrip(windowContext,host);
+            Fonts.apply(pairingPanel);
+            pairingParams=new WindowManager.LayoutParams(width,detailed?WindowManager.LayoutParams.WRAP_CONTENT:Math.round(PairingStrip.HEIGHT*density),
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
@@ -84,10 +89,14 @@ public final class DeckAccessibilityService extends AccessibilityService {
             pairingPanel.measure(android.view.View.MeasureSpec.makeMeasureSpec(width,android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(screen.height(),android.view.View.MeasureSpec.AT_MOST));
             android.content.SharedPreferences placement=getSharedPreferences("ui",MODE_PRIVATE);
-            int[] at=PairingPanelPlacement.position(screen.width(),screen.height(),width,pairingPanel.getMeasuredHeight(),
-                placement.getFloat("pairingPanelX",-1),placement.getFloat("pairingPanelY",-1));
+            pairingPlace=detailed?"pairingPanel":"pairingStrip";
+            float savedX=placement.getFloat(pairingPlace+"X",-1),savedY=placement.getFloat(pairingPlace+"Y",-1);
+            int tall=detailed?pairingPanel.getMeasuredHeight():Math.round(PairingStrip.HEIGHT*density);
+            int[] at=PairingPanelPlacement.position(screen.width(),screen.height(),width,tall,savedX,savedY);
+            // The strip opens at the top centre: Android shows its code just underneath.
+            if(!detailed&&savedX<0){at[0]=(screen.width()-width)/2;at[1]=Math.min(at[1],Math.round(28*density));}
             pairingParams.gravity=Gravity.TOP|Gravity.LEFT;pairingParams.x=at[0];pairingParams.y=at[1];pairingPanelMoved=false;
-            pairingParams.setTitle("DuoDash pairing keypad");
+            pairingParams.setTitle("Pocket_Tweak pairing keypad");
             pairingWindows.addView(pairingPanel,pairingParams);MirrorExclusion.apply(pairingPanel);
             pairingHandler.removeCallbacks(expirePairingPanel);pairingHandler.postDelayed(expirePairingPanel,5*60_000L);
             return true;
@@ -105,19 +114,22 @@ public final class DeckAccessibilityService extends AccessibilityService {
         }catch(Exception ignored){}
     }
     private boolean pairingPanelMoved;
+    private String pairingPlace="pairingStrip";
     /** Remembers a dragged keypad's place (as fractions of the screen) for next time. */
     private void savePairingPanelPosition(){
         if(!pairingPanelMoved||pairingPanel==null||pairingWindows==null||pairingParams==null)return;
         try{
             Rect bounds=pairingWindows.getMaximumWindowMetrics().getBounds();
             float[] saved=PairingPanelPlacement.fractions(pairingParams.x,pairingParams.y,bounds.width(),bounds.height(),pairingPanel.getWidth(),pairingPanel.getHeight());
-            getSharedPreferences("ui",MODE_PRIVATE).edit().putFloat("pairingPanelX",saved[0]).putFloat("pairingPanelY",saved[1]).apply();
+            getSharedPreferences("ui",MODE_PRIVATE).edit().putFloat(pairingPlace+"X",saved[0]).putFloat(pairingPlace+"Y",saved[1]).apply();
         }catch(Exception ignored){}
         pairingPanelMoved=false;
     }
     void pairingPanelResult(long session,boolean success,String detail){
         if(pairingPanel==null||session!=pairingPanelSession)return;
-        pairingPanel.showResult(success,detail);
+        ((PairingPad)pairingPanel).showResult(success,detail);
+        pairingFailures=success?0:pairingFailures+1;
+        if(pairingFailures==2&&pairingPanel instanceof PairingStrip){dismissPairingPanel();if(showPairingPanelMain())((PairingPad)pairingPanel).showResult(false,detail);return;}
         if(success){
             if(successDismissPairingPanel!=null)pairingHandler.removeCallbacks(successDismissPairingPanel);
             successDismissPairingPanel=()->{if(session==pairingPanelSession)dismissPairingPanel();};
@@ -132,7 +144,7 @@ public final class DeckAccessibilityService extends AccessibilityService {
         if(successDismissPairingPanel!=null){pairingHandler.removeCallbacks(successDismissPairingPanel);successDismissPairingPanel=null;}
         pairingPanelSession++;
         savePairingPanelPosition();
-        if(pairingPanel!=null){pairingPanel.clearSensitive();try{if(pairingWindows!=null)pairingWindows.removeView(pairingPanel);}catch(Exception ignored){}pairingPanel=null;}
+        if(pairingPanel!=null){((PairingPad)pairingPanel).clearSensitive();try{if(pairingWindows!=null)pairingWindows.removeView(pairingPanel);}catch(Exception ignored){}pairingPanel=null;}
         pairingParams=null;pairingWindows=null;
     }
     @Override protected void onServiceConnected(){
@@ -191,13 +203,13 @@ public final class DeckAccessibilityService extends AccessibilityService {
         int code=event.getKeyCode();
         // Settings → Controller test: every button goes to the test while it runs.
         if(ControllerTestView.key(event))return true;
-        if(recorder==null&&SetupReadiness.hasCompletedSetup(this)){
+        if(recorder==null&&SetupReadiness.dashboardActive(this)){
             trackHotkeys(event);
             if(shield!=null&&shield.key(event))return true;
         }
         if(DashboardInputPolicy.navigationKey(code))navigationEvents++;
         if(dispatchWizardRecorder(event))return true;
-        if(!SetupReadiness.hasCompletedSetup(this))return false;
+        if(!SetupReadiness.dashboardActive(this))return false;
         android.view.InputDevice source=event.getDevice();
         boolean nativeSource=nativeGamepad&&source!=null&&"Retroid Pocket Controller".equals(source.getName());
         if(!nativeSource&&recorder!=null&&code!=KeyEvent.KEYCODE_HOME&&code!=KeyEvent.KEYCODE_POWER&&code!=KeyEvent.KEYCODE_UNKNOWN){recorder.event(event);return true;}

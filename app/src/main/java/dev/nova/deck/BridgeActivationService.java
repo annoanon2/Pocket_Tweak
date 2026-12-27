@@ -32,6 +32,7 @@ public final class BridgeActivationService extends Service {
         NotificationManager manager=context.getSystemService(NotificationManager.class);
         manager.notify(PAIR_ID,pairingNotification(context,"Open Wireless debugging and choose Pair device with pairing code. If discovery fails, reply with its six-digit code and the pairing port shown in Settings."));return true;
     }
+    private static final long PAIR_LIFETIME_MS=10*60_000L;
     /** Set by the controller while the on-device helper answers. */
     static volatile boolean helperReady;
     /** Removes the pairing keypad notification once the helper is connected (or setup is done). */
@@ -155,24 +156,27 @@ public final class BridgeActivationService extends Service {
     private static Notification pairingNotification(Context context,String message,boolean popUp){
         RemoteInput input=new RemoteInput.Builder(REMOTE_CODE_KEY).setLabel("Pairing code, optionally followed by its port").setAllowFreeFormInput(true).build();
         Notification.Action reply=new Notification.Action.Builder(null,"Type it instead",pairReplyPending(context)).addRemoteInput(input).setAllowGeneratedReplies(false).build();
-        Notification.Builder builder=new Notification.Builder(context,popUp?PairingKeypad.CODE_CHANNEL:PAIR_CHANNEL).setSmallIcon(R.drawable.ic_nova)
-            .setContentTitle(popUp?"Swipe down to enter PIN":"Pocket_Tweak pairing keypad").setContentText(message)
-            .setSubText("Keypad in your notifications").setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_SERVICE)
-            .setOngoing(true).setOnlyAlertOnce(!popUp).setContentIntent(settingsPending(context)).addAction(reply)
+        Notification.Builder builder=new Notification.Builder(context,popUp?PairingKeypad.CODE_CHANNEL:PAIR_CHANNEL).setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("Pairing code").setContentText(message)
+            .setSubText(popUp?"Type the pairing code":"Pairing keypad").setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_SERVICE)
+            // A pairing code lives a few minutes; a keypad from yesterday helps nobody.
+            .setTimeoutAfter(PAIR_LIFETIME_MS).setOngoing(true).setOnlyAlertOnce(!popUp).setContentIntent(settingsPending(context)).addAction(reply)
             .addAction(new Notification.Action.Builder(null,"Cancel",cancelPairPending(context)).build());
+        // Stays on screen until it is used instead of sliding away after a few seconds.
+        if(popUp)builder.setFullScreenIntent(settingsPending(context),true);
         return PairingKeypad.attach(context,builder,message).build();
     }
     private Notification pairedRetryNotification(String message){
         Intent open=new Intent(this,MainActivity.class).putExtra("setup",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPending=PendingIntent.getActivity(this,51,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent retry=PendingIntent.getForegroundService(this,52,new Intent(this,BridgeActivationService.class).setAction(ACTION_CONNECT),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Builder(this,PAIR_CHANNEL).setSmallIcon(R.drawable.ic_nova).setContentTitle("Pocket_Tweak pairing saved").setContentText(message).setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(openPending).setAutoCancel(false).setOngoing(true).addAction(new Notification.Action.Builder(null,"Reconnect",retry).build()).addAction(new Notification.Action.Builder(null,"Developer options",settingsPending(this)).build()).build();
+        return new Notification.Builder(this,PAIR_CHANNEL).setSmallIcon(R.drawable.ic_stat).setContentTitle("Pocket_Tweak pairing saved").setContentText(message).setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(openPending).setAutoCancel(true).setTimeoutAfter(PAIR_LIFETIME_MS).addAction(new Notification.Action.Builder(null,"Reconnect",retry).build()).addAction(new Notification.Action.Builder(null,"Developer options",settingsPending(this)).build()).build();
     }
     private Notification notification(String message,boolean retry){
         Intent open=new Intent(this,MainActivity.class).putExtra("setup",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPending=PendingIntent.getActivity(this,51,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-        builder.setSmallIcon(R.drawable.ic_nova).setContentTitle(retry?"Pocket_Tweak needs system controls":"Pocket_Tweak is reconnecting").setContentText(message).setContentIntent(openPending).setAutoCancel(retry).setOngoing(!retry);
+        builder.setSmallIcon(R.drawable.ic_stat).setContentTitle(retry?"Pocket_Tweak needs system controls":"Pocket_Tweak is reconnecting").setContentText(message).setContentIntent(openPending).setAutoCancel(retry).setOngoing(!retry);
         if(retry){PendingIntent retryPending=PendingIntent.getForegroundService(this,52,new Intent(this,BridgeActivationService.class).setAction(ACTION_CONNECT),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);builder.addAction(new Notification.Action.Builder(null,"Reconnect",retryPending).build());
             PendingIntent settings=PendingIntent.getActivity(this,54,new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);builder.addAction(new Notification.Action.Builder(null,"Developer options",settings).build());}
         return builder.build();

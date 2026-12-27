@@ -45,6 +45,7 @@ final class SettingsKit {
     static TextView note(LinearLayout parent, String text) {
         TextView view = label(parent.getContext(), text, 12, ControlStyle.MUTED);
         view.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 8));
+        view.setTag(SettingsCards.NOTE);
         parent.addView(view, new LinearLayout.LayoutParams(-1, -2));
         return view;
     }
@@ -56,9 +57,10 @@ final class SettingsKit {
         LinearLayout group = new LinearLayout(context);
         group.setOrientation(LinearLayout.VERTICAL);
         group.setPadding(0, dp(context, 4), 0, dp(context, 6));
-        if (title != null && !title.isEmpty())
-            group.addView(label(context, title, 14, ControlStyle.TEXT),
-                    new LinearLayout.LayoutParams(-1, -2));
+        boolean titled = title != null && !title.isEmpty();
+        group.setTag(titled ? SettingsCards.CHOICE : SettingsCards.MORE);
+        if (titled)
+            group.addView(label(context, title, 14, ControlStyle.TEXT), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(context, 44));
@@ -115,6 +117,9 @@ final class SettingsKit {
         LinearLayout group = new LinearLayout(context);
         group.setOrientation(LinearLayout.VERTICAL);
         group.setPadding(0, dp(context, 4), 0, dp(context, 4));
+        // The energy of a surge shines past the slider's own box.
+        group.setClipChildren(false);
+        group.setClipToPadding(false);
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -122,7 +127,10 @@ final class SettingsKit {
                 new LinearLayout.LayoutParams(0, -2, 1));
         TextView reading = label(context, "", 13, ControlStyle.TEXT);
         reading.setTypeface(ControlStyle.dot(context));
-        header.addView(reading, new LinearLayout.LayoutParams(-2, -2));
+        // As wide as its longest number, so counting up never moves anything.
+        reading.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        header.addView(reading, new LinearLayout.LayoutParams(Math.round(Math.max(reading.getPaint().measureText(max + unit),
+                reading.getPaint().measureText(min + unit))) + dp(context, 4), -2));
         group.addView(header, new LinearLayout.LayoutParams(-1, -2));
         DotSlider slider = new DotSlider(context, title, min, max, value, unit);
         slider.reading = reading;
@@ -133,11 +141,63 @@ final class SettingsKit {
         return slider;
     }
 
+    /** All sliders in a view, from top to bottom. */
+    static java.util.List<DotSlider> sliders(View view) {
+        java.util.List<DotSlider> found = new java.util.ArrayList<>();
+        if (view instanceof DotSlider)
+            found.add((DotSlider) view);
+        else if (view instanceof android.view.ViewGroup)
+            for (int i = 0; i < ((android.view.ViewGroup) view).getChildCount(); i++)
+                found.addAll(sliders(((android.view.ViewGroup) view).getChildAt(i)));
+        return found;
+    }
+
+    /** Switches whose slider stands somewhere else on the page. */
+    private static final java.util.Map<String, String> FAR_SLIDERS = java.util.Map.of(
+            "Button sounds", "Click volume", "Dashboard Click sounds", "Click volume",
+            "Play music while the dashboard is open", "Music volume",
+            "Mute game while the dashboard is open", "Mute fade");
+
+    /**
+     * A switch went on: the sliders right below it in its card fill up, and so will any that the
+     * page only shows from now on.
+     */
+    static void switchedOn(View row, String title) {
+        View page = row;
+        while (page.getParent() instanceof View && !(page instanceof SettingsPageView))
+            page = (View) page.getParent();
+        java.util.Set<String> present = new java.util.HashSet<>();
+        for (DotSlider slider : sliders(page))
+            present.add(slider.name);
+        Surge.appearing(present);
+        int order = 0;
+        String far = FAR_SLIDERS.get(title);
+        if (far != null)
+            for (DotSlider slider : sliders(page))
+                if (slider.name.equals(far))
+                    slider.surge(Surge.follow(slider.name, order++));
+        if (!(row.getParent() instanceof LinearLayout))
+            return;
+        LinearLayout card = (LinearLayout) row.getParent();
+        for (int i = card.indexOfChild(row) + 1; i < card.getChildCount(); i++) {
+            if (SettingsCards.SWITCH.equals(card.getChildAt(i).getTag()))
+                break;
+            for (DotSlider slider : sliders(card.getChildAt(i)))
+                if (!slider.name.equals(far)) slider.surge(Surge.follow(slider.name, order++));
+        }
+    }
+
     /** Horizontal dot row that lights up to the value, in the dashboard's dotted style. */
     static final class DotSlider extends View {
         final int min, max;
         final String name, unit;
         int value, committed = Integer.MIN_VALUE;
+        /** What the bar's two ends stand for; the value itself stays between min and max. */
+        int low, high;
+        /** While its feature is off the bar is empty; the value is only shown dimmed. */
+        private boolean powered = true;
+        /** When a {@link Surge} started, or 0. */
+        private long surge;
         /** Increment for the D-pad and for snapping a drag (1 by default). */
         int step = 1;
         TextView reading;
@@ -149,6 +209,8 @@ final class SettingsKit {
             this.name = name;
             this.min = min;
             this.max = Math.max(min + 1, max);
+            this.low = min;
+            this.high = this.max;
             this.unit = unit == null ? "" : unit;
             this.value = clamp(value);
             setFocusable(true);
@@ -174,7 +236,46 @@ final class SettingsKit {
 
         void updateReading() {
             if (reading != null)
-                reading.setText(String.format(Locale.US, "%d%s", value, unit));
+                showReading(value);
+        }
+
+        private void showReading(int number) {
+            if (reading == null)
+                return;
+            String text = String.format(Locale.US, "%d%s", number, unit);
+            if (!text.contentEquals(reading.getText()))
+                reading.setText(text);
+            reading.setTextColor(powered ? ControlStyle.TEXT : ControlStyle.DIM);
+        }
+
+        /** The bar runs from low to high, although only min to max can be picked. */
+        DotSlider scale(int low, int high) {
+            this.low = low;
+            this.high = high;
+            return this;
+        }
+
+        void setPowered(boolean on) {
+            powered = on;
+            if (!on) surge = 0;
+            updateReading();
+            invalidate();
+        }
+
+        /** Fills the bar from empty; start is an uptime, so a rebuilt page can carry on. */
+        void surge(long start) {
+            powered = true;
+            surge = start > 0 && android.animation.ValueAnimator.areAnimatorsEnabled()
+                    && android.os.SystemClock.uptimeMillis() - start < Surge.LENGTH_MS ? start : 0;
+            updateReading();
+            if (surge != 0) showReading(Math.min(value, low));
+            invalidate();
+        }
+
+        /** Taking hold of the slider ends the show. */
+        private void held() {
+            surge = 0;
+            powered = true;
         }
 
         @Override
@@ -182,7 +283,19 @@ final class SettingsKit {
             // Same look as the dashboard's sliders: dots, line, pill or ASCII (Settings → Appearance).
             float d = getResources().getDisplayMetrics().density;
             float left = 10 * d, right = getWidth() - 10 * d, cy = getHeight() / 2f;
-            float fraction = (value - min) / (float) (max - min);
+            float target = (value - low) / (float) (high - low), fraction = powered ? target : 0, strength = 0;
+            if (surge != 0) {
+                long elapsed = android.os.SystemClock.uptimeMillis() - surge;
+                if (elapsed >= Surge.LENGTH_MS) {
+                    surge = 0;
+                    updateReading();
+                } else {
+                    fraction = Surge.front(elapsed, target);
+                    strength = Surge.strength(elapsed);
+                    showReading(elapsed >= Surge.SHOOT_MS ? value : Math.min(value, low + Math.round(fraction * (high - low))));
+                    postInvalidateOnAnimation();
+                }
+            }
             float x = left + (right - left) * fraction;
             String style = ControlStyle.sliderStyle();
             paint.setStyle(Paint.Style.FILL);
@@ -215,7 +328,9 @@ final class SettingsKit {
                     boolean on = i < lit;
                     paint.setColor(on ? ControlStyle.INVERSE : ControlStyle.dotOff());
                     if (on) paint.setShadowLayer(7 * d, 0, 0, ControlStyle.withAlpha(ControlStyle.INVERSE, 140));
-                    canvas.drawRoundRect(a, cy - h / 2, a + seg, cy + h / 2, h / 2, h / 2, paint);
+                    float swell = strength > 0 && on ? Surge.swell((i + .5f) / count, fraction, strength) : 0;
+                    float tall = h * (1 + 1.05f * swell), wide = seg * .07f * swell;
+                    canvas.drawRoundRect(a - wide, cy - tall / 2, a + seg + wide, cy + tall / 2, tall / 2, tall / 2, paint);
                     paint.clearShadowLayer();
                 }
             } else if (ControlStyle.SLIDER_PILL.equals(style)) {
@@ -233,11 +348,13 @@ final class SettingsKit {
                             : i - 1 < lit ? ThemePalette.blend(ControlStyle.dotOff(), ControlStyle.INVERSE, lit - (i - 1))
                             : ControlStyle.dotOff();
                     paint.setColor(color);
-                    canvas.drawCircle(left + step * i, cy, 2.6f * d, paint);
+                    canvas.drawCircle(left + step * i, cy, 2.6f * d * (1 + (strength > 0 && i <= lit ? Surge.swell(i / (float) dots, fraction, strength) : 0)), paint);
                 }
                 paint.setColor(ControlStyle.INVERSE);
                 canvas.drawCircle(x, cy, 7 * d, paint);
             }
+            if (strength > 0)
+                SoftGlow.draw(canvas, Math.max(left, x - 6 * d), cy, 64 * d, 34 * d, ControlStyle.INVERSE, (ControlStyle.light() ? .22f : .5f) * strength);
             if (isFocused()) {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(2 * d);
@@ -255,7 +372,7 @@ final class SettingsKit {
         private void stepFeedback(int previous) {
             if (previous == value)
                 return;
-            Haptics.tick(this);
+            Haptics.slide(this);
             UiSounds.navigate(getContext());
         }
 
@@ -263,7 +380,8 @@ final class SettingsKit {
             float d = getResources().getDisplayMetrics().density;
             float left = 10 * d, right = getWidth() - 10 * d;
             float fraction = Math.max(0f, Math.min(1f, (x - left) / (right - left)));
-            int next = snap(Math.round(min + fraction * (max - min)));
+            held();
+            int next = snap(Math.round(low + fraction * (high - low)));
             boolean changed = next != value;
             int previous = value;
             value = next;
@@ -309,6 +427,7 @@ final class SettingsKit {
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 // One step per press (1 for percentages); held keys repeat.
                 int previous = value;
+                held();
                 setValue(value + (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? step : -step));
                 stepFeedback(previous);
                 if (listener != null && previous != value) {

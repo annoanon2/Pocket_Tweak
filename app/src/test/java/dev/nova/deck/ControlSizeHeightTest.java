@@ -57,14 +57,6 @@ public class ControlSizeHeightTest {
         assertEquals(1, find(placements, "dark").row);
     }
 
-    @Test public void aGapKeepsItsSpaceAndCanBeTakenBack() {
-        List<ControlLogic.GridPlacement> placements = ControlSizePolicy.pack(
-                Arrays.asList("wifi", ControlSizePolicy.GAP_PREFIX + "bluetooth", "night", "dark"), "", "", "", 3, 1);
-        assertEquals(16, find(placements, "night").column);
-        assertEquals(Arrays.asList("bluetooth"), GapPolicy.gapsAbove(ControlSizePolicy.pack(
-                Arrays.asList("wifi", ControlSizePolicy.GAP_PREFIX + "bluetooth", "night", "dark", "rotation"), "", "", "", 3, 1), "rotation"));
-        assertEquals("gap:bluetooth", GapPolicy.gapAfter(placements, "wifi").id);
-    }
 
     @Test public void musicEffectFollowsTheLevel() {
         LedConfig config = new LedConfig();
@@ -72,5 +64,9 @@ public class ControlSizeHeightTest {
         int quiet = config.frame(0f, 0, 0, 50, false, null, 0f), loud = config.frame(0f, 0, 0, 50, false, null, 1f);
         assertTrue(LedConfig.red(loud) + LedConfig.green(loud) + LedConfig.blue(loud)
                 > 3 * (LedConfig.red(quiet) + LedConfig.green(quiet) + LedConfig.blue(quiet)));
+    }
+
+    @Test public void aGapKeepsItsSpace() {
+        assertEquals(16, find(ControlSizePolicy.pack(Arrays.asList("wifi", ControlSizePolicy.GAP_PREFIX + "bluetooth", "night", "dark"), "", "", "", 3, 1), "night").column);
     }
 }

@@ -51,6 +51,13 @@ final class ConfigBackup {
                 host.message("Export failed: " + failed.getMessage());
             }
         });
+        Button asApp = button(host, content, "Export as an installable app");
+        asApp.setOnClickListener(v -> {
+            host.closeDashboardForAction();
+            host.startActivity(new Intent(host, ConfigImportActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(ConfigImportActivity.EXPORT_APP, true));
+        });
+        SettingsKit.note(content, "A copy of Pocket_Tweak that starts with these settings. Install it on another handheld, or after a reset before you finish setup. "
+                + "Permissions and pairing still go through setup. Anyone you give it to gets your settings with it.");
         Button importButton = button(host, content, "Import configuration");
         importButton.setOnClickListener(v -> {
             host.closeDashboardForAction();
@@ -96,7 +103,7 @@ final class ConfigBackup {
             channel.setSound(null, null);
             manager.createNotificationChannel(channel);
             Intent open = new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            android.app.Notification done = new android.app.Notification.Builder(context, "backup").setSmallIcon(R.drawable.ic_nova)
+            android.app.Notification done = new android.app.Notification.Builder(context, "backup").setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle("Configuration exported").setContentText("Saved to Download/" + name)
                     .setAutoCancel(true).setTimeoutAfter(60_000)
                     .setContentIntent(android.app.PendingIntent.getActivity(context, 91, open,
@@ -124,6 +131,51 @@ final class ConfigBackup {
         }
         lastUri = uri;
         return name;
+    }
+
+    static String appName(Context context) {
+        return "Pocket_Tweak-" + version(context) + "-my-settings.apk";
+    }
+
+    /** Writes this app's APK with the configuration inside to the place picked in Android's save dialog. */
+    static void exportApp(Context app, Uri target) {
+        toast(app, "Saving the app\u2026");
+        new Thread(() -> {
+            String result;
+            try {
+                try (OutputStream file = app.getContentResolver().openOutputStream(target, "rwt")) {
+                    if (file == null) throw new java.io.IOException("the file can't be opened");
+                    OutputStream out = new java.io.BufferedOutputStream(file, 1 << 16);
+                    ConfigApk.write(new File(app.getApplicationInfo().sourceDir), build(app).toString(), out);
+                    out.flush();
+                }
+                result = "Saved. It installs Pocket_Tweak with your settings.";
+            } catch (Exception failed) {
+                android.util.Log.w("NovaDeck", "Export as an app", failed);
+                try { android.provider.DocumentsContract.deleteDocument(app.getContentResolver(), target); } catch (Exception stays) { /* an empty file is left */ }
+                result = "Export failed: " + (failed.getMessage() == null ? failed.getClass().getSimpleName() : failed.getMessage());
+            }
+            toast(app, result);
+        }, "pockettweak-export-app").start();
+    }
+
+    private static void toast(Context app, String text) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show());
+    }
+
+    private static File waiting(Context context) { return new File(context.getFilesDir(), "jdsp-waiting.json"); }
+
+    /** Equalizer profiles that came before PocketJDSP was installed. */
+    static void deliverWaiting(Context context) {
+        File file = waiting(context);
+        if (!file.isFile()) return;
+        try {
+            Bundle extras = new Bundle();
+            extras.putString("json", new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            if (context.getContentResolver().call(JDSP, "import", null, extras) != null) file.delete();
+        } catch (Exception notInstalled) {
+            // still waiting
+        }
     }
 
     static JSONObject build(Context context) throws Exception {
@@ -226,7 +278,8 @@ final class ConfigBackup {
                 extras.putString("json", jdsp.toString());
                 context.getContentResolver().call(JDSP, "import", null, extras);
             } catch (Exception notInstalled) {
-                // PocketJDSP isn't installed: its part waits for next time
+                // PocketJDSP isn't installed yet: its part waits for it.
+                Files.write(waiting(context).toPath(), jdsp.toString().getBytes(StandardCharsets.UTF_8));
             }
     }
 }
