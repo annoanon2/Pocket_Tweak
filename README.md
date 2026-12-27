@@ -12,38 +12,56 @@
 
 Pocket_Tweak is an all-in-one software solution for Retroid devices. Its main feature is an interactive dashboard with independent brightness sliders and hotkeys, for single-screen and dual-screen setups (including the Retroid Dual Screen Add-on).
 
-It also brings useful features to older devices, like charging separation for the Retroid Pocket 5 and Flip 2. Newer devices benefit too: things that were hard to set up before now take one switch. That includes an ambient LED mode that matches your joystick LEDs to whatever is on screen, without casting your screen to an app every time. It can also make the LEDs react to whatever you're listening to, music or games.
+It also brings useful features to older devices, like charging separation for the Retroid Pocket 5 and Flip 2. Newer devices benefit too: things that were hard to set up before now take one switch. You choose what you want to use during setup, and the rest stays out of the way.
+
+## NEW in 1.2: fully customizable LEDs
+
+![Pocket_LED with the LED Lab](docs/images/leds.png)
+
+- **Every LED on its own:** on the Retroid Pocket 5, each light around the sticks can have its own colour
+- **Effects:** rainbow, comet, breathing, pulse, colour cycle, battery level, and tilt, where the light follows your stick
+- **Ambient:** the LEDs match whatever is on screen, without casting your screen to an app every time
+- **Music-reactive:** they follow whatever you're listening to, music or games
+- **LED Lab:** stack effects as layers, drag them into order and save your own mixes
+
+## Dashboard
 
 ![Dashboard layouts](docs/images/layouts-overview.png)
 
 ## Features
 
 - **Dashboard:** independent brightness for each screen, volume, quick toggles, now playing, clock and weather, in three layouts (Music first, Metrics, The Works)
-- **Charging separation** for older devices (RP5, Flip 2)
+- **Charging separation** for older devices (RP5, Flip 2): charges or drains to your limit, then runs from the charger
 - **Refresh rate toggle:** 60 Hz / 120 Hz on compatible devices
-- **Ambient joystick LEDs** that react to video and sound
+- **Stick LEDs** you can fully customize (see above)
+- **Burn-in protection** for OLED screens
 - **Per-app volume mixer**
 - **Equalizer companion app** (PocketJDSP, optional) that greatly improves audio on supported devices
 - **Media player** with working controls
 - **24 themes,** including one that changes with the music you're listening to
-- **Full customization:** animation, speed, font, slider style, widget size, highlight style, transparency and more
+- **Full customization:** move and resize widgets like on a phone, and change animation, font, slider style, transparency and more
 - **Hotkeys** for most dashboard features
 - **Display colour tweaks:** system-wide saturation, contrast, brightness and white balance
 - **Dashboard music** (your own .mp3s) and customizable navigation sounds
-- **Controller tester** and **device information**
+- **Controller tester** with polling rate, and **device information**
+- **Backup** of all your settings, even as an installable app
 - **Dual-screen animations** that adapt to your theme
+
+![Settings](docs/images/settings.png)
+
+![Themes](docs/images/themes.png)
 
 ## How does it do this?
 
-Some of these features work through Android's **Wireless debugging** option. The setup walks you through it, and after that it's set and forget. Setup also explains what Wireless debugging is used for and why.
+Stick LEDs, charging separation and screen colour work right away on supported Retroid firmware. Other features work through Android's **Wireless debugging** option. The setup walks you through it, and after that it's set and forget. Setup also explains what Wireless debugging is used for and why.
 
 I collect no data from this app. The APK and the source code are the only things I have access to.
 
 ## Setup
 
 1. Install the APK from [Releases](https://github.com/annoanon2/Pocket_Tweak/releases/latest), or tap **Add to Obtainium** above to get updates automatically ([Obtainium](https://github.com/ImranR98/Obtainium) needs to be installed).
-2. If Android blocks the accessibility service, go to App info → ⋮ → **Allow restricted settings**.
-3. Open Pocket_Tweak and follow the setup wizard.
+2. Open Pocket_Tweak, pick the features you want and follow the setup. After pairing, accessibility switches itself on.
+3. If you turn accessibility on by hand and Android blocks it, go to App info → ⋮ → **Allow restricted settings**.
 
 ## Supported devices
 
@@ -64,11 +82,11 @@ No accounts, ads, analytics, crash reporting or logs.
 
 - **Wireless debugging** only starts a local helper on your handheld. The connection never leaves the device.
 - **Ambient LEDs** turn a tiny 32×18 snapshot of the screen into two colours, which is discarded at once. **Music-reactive LEDs** read the loudness of what's playing; the microphone is never used.
-- **Nothing is uploaded.** The only internet use is the optional weather widget ([Open-Meteo](https://open-meteo.com)).
+- **Nothing is uploaded.** Pocket_Tweak only goes online for things you use: the weather widget ([Open-Meteo](https://open-meteo.com)), the update check (GitHub), and looking up an equalizer download if the bundled one is missing.
 
 ## AI disclaimer
 
-This app was made with the help of AI. My goal with this project was not to create a replacement for a potential human-coded version that could do the same thing. It was rather to fix my biggest issues on devices such as the RP5, which lack a dedicated software ecosystem that lets you tweak all these settings in one place. This app has been through over 20 internal builds, and I've spent well over 10 hours testing it in total.
+This app was made with the help of AI. My goal with this project was not to create a replacement for a potential human-coded version that could do the same thing. It was rather to fix my biggest issues on devices such as the RP5, which lack a dedicated software ecosystem that lets you tweak all these settings in one place. This app has been through over 30 internal builds, and I've spent well over 10 hours testing it in total.
 
 If your device is not supported or you don't want to use something created with AI: fork it! I'd be very glad to see someone make something like this with proper human-made code, and I will link to any project I find doing so below.
 
@@ -91,6 +109,8 @@ Thank you to these projects for their public source code:
 - [DuoDash](https://github.com/gevky/DuoDash) by gevky, which Pocket_Tweak grew out of
 - RetroidJamesDSP (Andiweli), [RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP) (Tim Schneeberger) and JamesDSP (James Fung), which PocketJDSP is built on
 - Jesty RP Charging Separation (JestyLabs) and OdinTools (langerhans)
+- [ROCKNIX](https://github.com/ROCKNIX/distribution) (Teguh Sobirin), whose open drivers showed how the stick LEDs work
+- Nikolai Astrup, whose midsummer bonfire paintings inspired the picture in Pocket_Colour
 - [libadb-android](https://github.com/MuntashirAkon/libadb-android), [AndroidHiddenApiBypass](https://github.com/LSPosed/AndroidHiddenApiBypass), Bouncy Castle and Conscrypt
 
 Full licence texts are in [`app/src/main/assets`](app/src/main/assets).
