@@ -2,7 +2,7 @@
 
 # Pocket_Tweak
 
-**An all-in-one dashboard and system tweaks for Retroid handhelds, including the Dual Screen Add-on.**
+**An all-in-one dashboard, custom stick LEDs and system tweaks for the Retroid Pocket 5 (RP5) and other Retroid handhelds, including the Dual Screen Add-on.**
 
 **[⬇ Download the latest release](https://github.com/annoanon2/Pocket_Tweak/releases/latest)** · Android 13+ · GPL-3.0
 
@@ -50,6 +50,74 @@ It also brings useful features to older devices, like charging separation for th
 ![Settings](docs/images/settings.png)
 
 ![Themes](docs/images/themes.png)
+
+## How do I…?
+
+### How do I get rainbow LEDs on the Retroid Pocket 5?
+
+Install the free app Pocket_Tweak. It drives every light around the RP5 sticks on its own, so the rainbow runs around each ring. The LEDs need no root and no Wireless debugging.
+
+1. Install Pocket_Tweak and turn on **Stick LED control** during setup.
+2. Open **Settings → Pocket_LED → LEDs**.
+3. Under **Effect**, choose **Rainbow**.
+4. Set **Speed** and **Spread around the ring** to taste. **Desync colours** makes the right stick run ahead of the left.
+
+To mix the rainbow with other effects, open the **LED Lab** tab. There you can stack effects as layers and save your own mixes. If a colour shows up in the wrong place, tap **Calibrate** once; it takes about 20 seconds.
+
+### How do I make the stick LEDs match the screen?
+
+Use the Ambient effect in Pocket_Tweak. The left stick follows the left half of the screen and the right stick the right half.
+
+1. Install Pocket_Tweak and connect **system controls** in setup. This uses Android's Wireless debugging and takes about 2 minutes.
+2. Open **Settings → Pocket_LED → LEDs**.
+3. Under **Effect**, choose **Ambient**.
+4. With a second screen, choose which one to follow under **Follow**.
+
+You don't have to start a screen cast each time. The snapshots are tiny, stay on the device and are thrown away at once. Turn on **Pulse with music** to let the brightness follow the sound as well.
+
+### How do I make the stick LEDs react to music?
+
+Use the Audio reactive effect in Pocket_Tweak. It works with music and games, and nothing is recorded.
+
+1. Open **Settings → Pocket_LED → LEDs**.
+2. Under **Effect**, choose **Audio reactive**.
+3. Pick a style: **Pulse**, **Bass | Treble** or **Spectrum**.
+4. Set **Reactivity**. Higher means darker between beats and brighter flashes.
+
+Measuring the sound level needs a permission. Pocket_Tweak grants it by itself once system controls are connected, or you can allow Microphone in Android's App info. Some streaming apps keep their sound from Android; the lights then breathe slowly instead.
+
+### How do I get charging separation on the Retroid Pocket 5 or Flip 2?
+
+Turn on Pocket_Charge in Pocket_Tweak. The battery stops at a level you choose, and the charger then runs the device directly while the battery rests.
+
+1. Install Pocket_Tweak and turn on **Charging separation** during setup.
+2. Open **Settings → Pocket_Charge**.
+3. Set the **Limit**, for example 80%.
+4. Turn on **Top up** to always charge up to the limit, or leave it off and choose a **Charge again at** level.
+
+Above the limit, the charger is cut off until the battery is down to it. This needs Retroid firmware with a charge limit control; the app tells you if yours doesn't have one. On the Retroid Pocket 6, use Retroid's built-in charging separation instead.
+
+### How do I set the brightness of each screen on the Dual Screen Add-on?
+
+Pocket_Tweak gives the handheld and the Dual Screen Add-on their own brightness sliders, on the dashboard and in Settings.
+
+1. Install Pocket_Tweak and connect **system controls** in setup.
+2. Plug in the Dual Screen Add-on.
+3. Open the dashboard, or go to **Settings → Display**.
+4. Move the slider for the handheld or the second screen.
+
+To use the add-on as its own screen instead of a copy, open **Settings → Second screen** and turn on **Use as a second display**. **Choose by what is plugged in** can do that for you each time.
+
+### How do I prevent OLED burn-in on a Retroid Pocket?
+
+Turn on Pocket_Protect in Pocket_Tweak. It covers the screen with a screensaver when a game or menu is left standing still.
+
+1. Install Pocket_Tweak and connect **system controls** in setup.
+2. Open **Settings → Pocket_Protect** and turn on **Screensaver when idle**.
+3. Choose how long to **Wait**.
+4. Under **Starts when**, pick **Nothing moves**, or **No button pressed** to cover games that keep moving too.
+
+Any touch or button brings you straight back, and that press doesn't reach your game. It can also mute the sound, drop to 60 Hz and pause the app behind it.
 
 ## How does it do this?
 
