@@ -492,7 +492,7 @@ public final class BridgeMain {
     private BridgeMain(int uid,String token) throws Exception {
         if(uid<10000) throw new IllegalArgumentException("Application UID required");
         appUid=uid; secret=token.getBytes(StandardCharsets.UTF_8);
-        gamepad=new GamepadMonitor(device,token);
+        Leashed.sweep();gamepad=new GamepadMonitor(device,token);
         Runtime.getRuntime().addShutdownHook(new Thread(gamepad::close));
         displayClass=Class.forName("android.hardware.display.DisplayManagerGlobal");
         displays=displayClass.getMethod("getInstance").invoke(null);

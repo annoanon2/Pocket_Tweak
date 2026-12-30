@@ -4,6 +4,12 @@ Pocket_Tweak was developed through more than 20 internal test builds before its 
 
 PocketJDSP, the equalizer companion, has its own changelog in [`PocketJDSP/CHANGELOG.md`](PocketJDSP/CHANGELOG.md).
 
+## 1.2.1
+
+Hotfix for a warm device and fast battery drain.
+
+- Fixed: after the controller reconnected, for example when switching the button layout, a background process could keep one processor core at 100% until the device was restarted. It could happen in 1.2 and earlier. Updating also stops one that is already running.
+
 ## 1.2
 - **Pocket_LED:** every LED around the sticks on its own (Retroid Pocket 5), new Rainbow, Comet and Tilt effects, LED Lab with layers and saved mixes, calibration, Ambient follows the open dashboard.
 - **Pick your features:** setup only asks for what your choices need, and the app also works without the dashboard.

@@ -66,7 +66,7 @@ final class InputActivity {
                 }
             }
             if (devices.isEmpty()) return;
-            process = new ProcessBuilder("getevent", "-l", "-q").redirectErrorStream(true).start();
+            process = Leashed.start("getevent", "-l", "-q");
             available = true;
             try (BufferedReader input = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 for (String line; running && (line = input.readLine()) != null; )
@@ -76,12 +76,12 @@ final class InputActivity {
             android.util.Log.w("NovaDeckBridge", "Input activity unavailable: " + failure.getClass().getSimpleName());
         } finally {
             available = false;
-            if (process != null) process.destroy();
+            Leashed.stop(process);
         }
     }
 
     void close() {
         running = false;
-        if (process != null) process.destroy();
+        Leashed.stop(process);
     }
 }
